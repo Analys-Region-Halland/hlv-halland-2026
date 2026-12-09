@@ -1,7 +1,7 @@
 // Hero-karta över Halland: ren D3-funktion, anropas likt en ggplot:
 //   hallandskarta(el, geo, { orter })
 //
-// Kommunerna ritas som glas på mörk botten. Varje tätort är en ljuspunkt på sin
+// Kommunerna ritas som platta ytor (Grön 2) på heroytans Grön 1. Varje tätort är en vit punkt på sin
 // VERKLIGA plats (SCB:s tätortsytor, data/hero-orter.json, byggs av
 // data/bearbetning/hero-orter.R) med ytan efter folkmängd 2024. De sex
 // centralorterna har namn och folkmängd; kustorternas namn står ute i havet så
@@ -27,17 +27,12 @@ export function hallandskarta(el, geo, opts = {}) {
     .attr("aria-label", `Karta över Hallands sex kommuner och ${orter.length} tätorter, storlek efter folkmängd 2024. Största orterna: ${orter.filter((o) => o.centralort).map((o) => `${o.namn} ${fmt(o.inv)} invånare`).join(", ")}.`)
     .style("width", "100%").style("height", "100%").style("overflow", "visible");
 
-  const defs = svg.append("defs");
-  const glow = defs.append("filter").attr("id", "kr-glow").attr("x", "-150%").attr("y", "-150%").attr("width", "400%").attr("height", "400%");
-  glow.append("feGaussianBlur").attr("stdDeviation", "3.2").attr("result", "b");
-  const fm = glow.append("feMerge");
-  fm.append("feMergeNode").attr("in", "b");
-  fm.append("feMergeNode").attr("in", "SourceGraphic");
-  const fyll = defs.append("linearGradient").attr("id", "kr-land-fyll").attr("x1", 0).attr("y1", 0).attr("x2", 0.4).attr("y2", 1);
-  fyll.append("stop").attr("offset", "0%").attr("stop-color", PALETT.gron3).attr("stop-opacity", 0.24);
-  fyll.append("stop").attr("offset", "100%").attr("stop-color", PALETT.gron3).attr("stop-opacity", 0.09);
+  // Region Hallands grafiska manual (2026-12-08): platta ytor i palettens färger,
+  // inga toningar, ingen glöd och ingen genomskinlighet. Landet är Grön 2 på
+  // heroytans Grön 1, gränserna och tätorterna vita.
+  const LAND = "#00AB60";      // Grön 2
+  const LINJE = "#C1E8C4";     // Grön 3 (hänvisningslinjer, Göteborg)
 
-  const gHalo = svg.append("g");
   const gLand = svg.append("g").attr("class", "kr-karta-land");
   const gGbg = svg.append("g").attr("class", "kr-karta-gbg");
   const gDots = svg.append("g").attr("class", "kr-karta-dots");
@@ -59,31 +54,24 @@ export function hallandskarta(el, geo, opts = {}) {
     const proj = d3.geoMercator().fitExtent([[vanster, 14], [w - 16, h - 14]], utsnitt);
     const path = d3.geoPath(proj);
     const xy = (d) => proj([d.lon, d.lat]);
-    const b = path.bounds(geo);
-
-    gHalo.selectAll("ellipse").data([0]).join("ellipse")
-      .attr("cx", (b[0][0] + b[1][0]) / 2).attr("cy", (b[0][1] + b[1][1]) / 2)
-      .attr("rx", (b[1][0] - b[0][0]) / 2 + 60).attr("ry", (b[1][1] - b[0][1]) / 2 + 40)
-      .attr("fill", "rgba(0,171,96,0.26)").style("filter", "blur(48px)");
 
     // ── Kommuner ──
     gLand.selectAll("path").data(geo.features, (d) => d.properties.id).join(
       (enter) => enter.append("path")
         .attr("d", path)
-        .attr("fill", "url(#kr-land-fyll)")
-        .attr("stroke", "#ffffff").attr("stroke-width", 1).attr("stroke-opacity", 0.55)
+        .attr("fill", LAND)
+        .attr("stroke", "#FFFFFF").attr("stroke-width", 1)
         .attr("stroke-linejoin", "round")
         .style("opacity", forsta && rorelse ? 0 : 1)
         .call((s) => forsta && rorelse && s.transition().duration(900).delay((d, i) => 100 + i * 90).style("opacity", 1)),
       (update) => update.attr("d", path)
     );
-    gLand.style("filter", "drop-shadow(0 1px 14px rgba(0,171,96,0.45))");
 
     // ── Göteborg: referens norr om länet ──
     const [gx, gy] = xy(GBG);
     gGbg.selectAll("*").remove();
     gGbg.append("circle").attr("cx", gx).attr("cy", gy).attr("r", 5.5)
-      .attr("fill", "none").attr("stroke", "rgba(255,255,255,0.65)").attr("stroke-width", 1.2).attr("stroke-dasharray", "2 2");
+      .attr("fill", "none").attr("stroke", LINJE).attr("stroke-width", 1.2).attr("stroke-dasharray", "2 2");
     gGbg.append("text").attr("class", "kr-karta-ref").attr("x", gx - 10).attr("y", gy + 4).attr("text-anchor", "end").text("Göteborg");
 
     // ── Tätorter ──
@@ -92,9 +80,7 @@ export function hallandskarta(el, geo, opts = {}) {
         .attr("class", (d) => "kr-ort-dot" + (d.centralort ? " kr-ort-dot--central" : ""))
         .attr("cx", (d) => xy(d)[0]).attr("cy", (d) => xy(d)[1])
         .attr("r", forsta && rorelse ? 0 : (d) => rDot(d.inv))
-        .attr("fill", "#fff")
-        .attr("fill-opacity", (d) => (d.inv > 10000 ? 0.95 : d.inv > 2000 ? 0.8 : 0.6))
-        .attr("filter", (d) => (d.inv > 3000 ? "url(#kr-glow)" : null))
+        .attr("fill", "#FFFFFF")
         .call((s) => forsta && rorelse && s.transition().duration(650)
           .delay((d) => 500 + (57.75 - d.lat) * 900 + Math.random() * 120)
           .attr("r", (d) => rDot(d.inv))),
@@ -130,7 +116,7 @@ export function hallandskarta(el, geo, opts = {}) {
     centrala.filter((o) => o.hoger).forEach((o) => { o.ly = o.y; });
 
     gLead.selectAll("path").data(centrala, (o) => o.d.namn).join("path")
-      .attr("fill", "none").attr("stroke", "rgba(193,232,196,0.55)").attr("stroke-width", 0.9)
+      .attr("fill", "none").attr("stroke", LINJE).attr("stroke-width", 0.9)
       .attr("d", (o) => {
         const r = rDot(o.d.inv) + 2;
         return o.hoger

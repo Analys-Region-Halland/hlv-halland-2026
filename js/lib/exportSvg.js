@@ -15,10 +15,14 @@ export function createExportSvg(chartSvg, {
   width = 620,
   height = 375
 }) {
-  // Beräkna extra höjd för titel/undertitel/caption
+  // Beräkna extra höjd för titel/undertitel/caption. Källraden radbryts när
+  // den är bredare än grafen; en rad ger samma utseende som tidigare.
+  // Arial i hela den sparade figuren, också i rubriken (Region Hallands grafiska manual)
+  const ARIAL = "Arial, 'Helvetica Neue', Helvetica, 'Liberation Sans', sans-serif";
+  const captionLines = caption ? wrapText(caption, width - 28, `400 10px ${ARIAL}`) : [];
   const titleHeight = title ? 28 : 0;
   const subtitleHeight = subtitle ? 20 : 0;
-  const captionHeight = caption ? 24 : 0;
+  const captionHeight = caption ? 24 + (captionLines.length - 1) * 13 : 0;
   const headerHeight = titleHeight + subtitleHeight + (title || subtitle ? 8 : 0);
   const totalHeight = headerHeight + height + captionHeight;
 
@@ -43,9 +47,9 @@ export function createExportSvg(chartSvg, {
     titleEl.setAttribute("x", "14");
     titleEl.setAttribute("y", "22");
     titleEl.setAttribute("font-size", "18px");
-    titleEl.setAttribute("font-weight", "500");
-    titleEl.setAttribute("font-family", "'Source Serif 4', Georgia, serif");
-    titleEl.setAttribute("fill", "#1f2422");
+    titleEl.setAttribute("font-weight", "700");
+    titleEl.setAttribute("font-family", ARIAL);
+    titleEl.setAttribute("fill", "#000000");
     titleEl.textContent = title;
     exportSvg.appendChild(titleEl);
     yOffset += titleHeight;
@@ -58,8 +62,8 @@ export function createExportSvg(chartSvg, {
     subtitleEl.setAttribute("y", String(yOffset + 16));
     subtitleEl.setAttribute("font-size", "12px");
     subtitleEl.setAttribute("font-weight", "400");
-    subtitleEl.setAttribute("font-family", "'IBM Plex Sans', -apple-system, sans-serif");
-    subtitleEl.setAttribute("fill", "#5b5b5b");
+    subtitleEl.setAttribute("font-family", ARIAL);
+    subtitleEl.setAttribute("fill", "#000000");
     subtitleEl.textContent = subtitle;
     exportSvg.appendChild(subtitleEl);
     yOffset += subtitleHeight;
@@ -105,18 +109,18 @@ export function createExportSvg(chartSvg, {
     }
   }
 
-  // Caption
-  if (caption) {
+  // Caption (en text per rad; sista raden där den enda raden stod förut)
+  captionLines.forEach((line, i) => {
     const captionEl = document.createElementNS(svgNS, "text");
     captionEl.setAttribute("x", "14");
-    captionEl.setAttribute("y", String(totalHeight - 8));
+    captionEl.setAttribute("y", String(totalHeight - 8 - (captionLines.length - 1 - i) * 13));
     captionEl.setAttribute("font-size", "10px");
     captionEl.setAttribute("font-weight", "400");
-    captionEl.setAttribute("font-family", "'IBM Plex Sans', -apple-system, sans-serif");
-    captionEl.setAttribute("fill", "#8a8f8d");
-    captionEl.textContent = caption;
+    captionEl.setAttribute("font-family", ARIAL);
+    captionEl.setAttribute("fill", "#000000");
+    captionEl.textContent = line;
     exportSvg.appendChild(captionEl);
-  }
+  });
 
   // Serialisera till string
   const serializer = new XMLSerializer();
@@ -130,6 +134,31 @@ export function createExportSvg(chartSvg, {
   svgString = '<?xml version="1.0" encoding="UTF-8"?>\n' + svgString;
 
   return svgString;
+}
+
+/**
+ * Delar en text i rader som får plats i bredden (mätt med canvas; utan
+ * canvas en uppskattning). En text som får plats ger en enda rad.
+ */
+let _matCtx = null;
+function wrapText(text, maxWidth, font) {
+  const str = String(text);
+  if (!_matCtx && typeof document !== "undefined") _matCtx = document.createElement("canvas").getContext("2d");
+  const measure = (s) => {
+    if (!_matCtx) return s.length * 5.2;
+    _matCtx.font = font;
+    return _matCtx.measureText(s).width;
+  };
+  if (!(maxWidth > 40) || measure(str) <= maxWidth) return [str];
+  const lines = [];
+  let line = "";
+  str.split(/\s+/).forEach(word => {
+    const test = line ? `${line} ${word}` : word;
+    if (line && measure(test) > maxWidth) { lines.push(line); line = word; }
+    else line = test;
+  });
+  if (line) lines.push(line);
+  return lines;
 }
 
 /**

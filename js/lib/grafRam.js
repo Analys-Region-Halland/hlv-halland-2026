@@ -5,7 +5,7 @@
 // grafspråk (Our World in Data / kommundata-stil):
 //
 //   .graf-container
-//     .graf-header      titel (Source Serif 4), undertitel, verktyg uppe till höger
+//     .graf-header      titel (Arial fet), undertitel, verktyg uppe till höger
 //     (avlasning()      valfri tooltip vid pekaren för hover-värden)
 //     .graf-body        svg + tooltip + rullgardinsmenyer
 //     .graf-footer      .graf-controls (väljare: region, år …) + källrad
@@ -23,19 +23,22 @@
 import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7/+esm";
 
 // ── Typografi och färger (speglar style.scss) ──
+// Region Hallands grafiska manual (2026-12-08, som kompetensrapporten): bara Arial i figurerna,
+// också i rubriken. Modulerna mäter texten med samma familj (matText).
 export const TYP = {
-  ui:    "'IBM Plex Sans', system-ui, -apple-system, sans-serif",
-  titel: "'Source Serif 4', Georgia, serif"
+  ui:    "Arial, 'Helvetica Neue', Helvetica, 'Liberation Sans', sans-serif",
+  titel: "Arial, 'Helvetica Neue', Helvetica, 'Liberation Sans', sans-serif"
 };
 
+// Manualens färger: svart text, Grå 2 för rutnät och axel, Grå 1 för nollinjen
 export const FARG = {
-  ink:    "#1f2422",   // starkaste text i grafen (titel, x-axel)
-  text:   "#5b5b5b",   // axeletiketter, y-titel
-  mjuk:   "#8a8f8d",   // undertext, källa
-  dampad: "#c9cccb",   // nedtonade serier
-  grid:   "#d9d9d9",   // streckade gridlinjer
-  noll:   "#a8a8a8",   // nollinje / referens
-  axel:   "#c4c8c6",   // x-axelns baslinje
+  ink:    "#000000",   // starkaste text i grafen (titel, x-axel)
+  text:   "#000000",   // axeletiketter, y-titel
+  mjuk:   "#000000",   // undertext, källa
+  dampad: "#D6D6D6",   // nedtonade serier (Grå 2)
+  grid:   "#D6D6D6",   // streckade gridlinjer (Grå 2)
+  noll:   "#83888A",   // nollinje / referens (Grå 1)
+  axel:   "#D6D6D6",   // x-axelns baslinje (Grå 2)
   gron:   "#00664D",
   bla:    "#004990"
 };
@@ -276,7 +279,7 @@ export function xTitel(svg, { x, y, text }) {
     .attr("text-anchor", "middle")
     .attr("font-family", TYP.ui)
     .attr("font-size", STORLEK.axelTitel)
-    .attr("font-weight", 500)
+    .attr("font-weight", 400)
     .attr("fill", FARG.text)
     .text(text || "");
 }
@@ -301,7 +304,7 @@ export function yTitel(svg, { x, y, text = "", options = null, activeIndex = 0, 
     .attr("text-anchor", "start")
     .attr("font-family", TYP.ui)
     .attr("font-size", STORLEK.yTitel)
-    .attr("font-weight", 500)
+    .attr("font-weight", 400)
     .attr("fill", FARG.text)
     .text(text || "");
 
@@ -309,7 +312,7 @@ export function yTitel(svg, { x, y, text = "", options = null, activeIndex = 0, 
 
   function layout() {
     if (!valbar) return;
-    const w = matText(label.text(), { size: STORLEK.yTitel, weight: 500 });
+    const w = matText(label.text(), { size: STORLEK.yTitel, weight: 400 });
     chevron.attr("transform", `translate(${w + 5},${-4.5})`);
     under.attr("x1", 0).attr("x2", w);
     hit.attr("x", -4).attr("width", w + 22);
@@ -659,7 +662,7 @@ export function pekarPos(event, body) {
 export function tooltipHtml(rubrik, rader, { extra = null } = {}) {
   const rows = rader.map(r => `
     <div class="graf-tooltip-rad${r.fokus ? " fokus" : ""}${r.dampad ? " dampad" : ""}">
-      <span class="graf-tooltip-prick" style="background:${r.farg || "#888"}"></span>
+      <span class="graf-tooltip-prick" style="background:${r.farg || "#83888A"}"></span>
       <span class="graf-tooltip-namn">${r.namn}</span>
       <span class="graf-tooltip-varde">${r.varde}</span>
     </div>`).join("");

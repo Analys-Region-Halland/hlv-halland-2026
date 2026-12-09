@@ -12,15 +12,31 @@
 //   kon         kvinnor och män över tid, alla som grå referens
 //   alder       en linje per åldersgrupp, alla 16–84 år som grå referens
 //   utbildning  en linje per utbildningsnivå (25–84 år, åldersstandardiserat)
+//   arbete      de som arbetar och de som inte arbetar (25–64 år,
+//               åldersstandardiserat)
 //   fodelse     inrikes och utrikes födda
 //   kommun      en panel per kommun med länet som grå linje; grön bock i
 //               panelrubriken = statistiskt säkerställd skillnad mot länet
-//   regso       punktdiagram: ett område per rad, grupperat per kommun, med
-//               konfidensintervall och länets nivå; färgen visar testets
-//               utfall (ur data.tester, alltså samma test som i texten)
+//   regso       liggande lollipop: ett område per rad, grupperat per kommun,
+//               med stammen från länets nivå och konfidensintervallet som ljust
+//               fält; färgen visar testets
+//               utfall (ur data.tester, alltså samma test som i texten).
+//               Områden med färre än data.osaker_n svarande (osaker i
+//               skattningarna) får ihålig punkt.
+// Nivåerna regso och kommun har också en karta (hlvKarta.js), med växlingen
+// "Visa: Karta | Diagram". RegSO börjar i kartan, kommunerna i diagrammet;
+// valet gäller bara figuren och sparas inte. Kartan läser samma utfall
+// (grön bock / kraftig kontur), samma gräns för redovisning (data.min_n_regso)
+// och nämner osäkra skattningar (data.osaker_n) i verktygstipset. Tabellvyn,
+// CSV och SVG-export fungerar i båda lägena. Geofilerna hämtas först när en
+// karta visas, en gång per sida (laddaKartgeo).
 // Diagrammen påstår aldrig själva att en skillnad är säkerställd. Det gör
 // bara testtabellen ovanför diagrammet och, för RegSO, färgerna, som båda läser
 // resultatet av steg 12.
+//
+// Indikatorfilerna hämtas en gång per sida (hamtaIndikator, en cache med ett
+// löfte per id) och delas av alla figurer för indikatorn. hlvFigur ändrar
+// bara datan på sätt som tål att upprepas (listnormaliseringen nedan).
 //
 // data-niva="utforska" (eller inget värde) ger hela verktyget med tre flikar:
 //   Över tid          linjediagram 2014–2026 som små multiplar.
@@ -64,6 +80,7 @@
 import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7/+esm";
 import { addExportButton } from "../lib/exportSvg.js";
 import { skapaRam, TYP, FARG, valPill, segment, skapaTooltip, ritbredd, matText } from "../lib/grafRam.js";
+import { hlvKarta, hlvKartvarden, laddaKartgeo } from "./hlvKarta.js";
 
 // Ritbredd på desktop: samma som figurrutans inre bredd, så att text och
 // linjer ritas i naturlig storlek
@@ -75,31 +92,34 @@ const ritW = () => { const w = ritbredd(BREDD); return w < BREDD ? ritbredd(780)
 // validate_palette: ljusband, kroma, färgseende och kontrast godkända) ──
 // Linjernas roller som i hosrapporten: totalt är fokus (grön, 2 px), grupperna
 // 1,75 px, jämförelsen (länet) en tunn grå linje utan punkter
+// Färgerna ur Region Hallands grafiska manual (2026-12-08): Grön 1, Gul 1, Blå 1, jämförelsen Grå 1
 const SERIE = {
   Totalt:  { farg: "#00664D", bredd: 2, r: 3.5, form: "cirkel" },
-  Kvinnor: { farg: "#E06D00", bredd: 1.75, r: 2.75, form: "cirkel" },
-  "Män":   { farg: "#1F5FA8", bredd: 1.75, r: 2.75, form: "cirkel" },
-  Halland: { farg: "#A3A8A5", bredd: 1.4, r: 0, form: "ingen" }
+  Kvinnor: { farg: "#FF7E00", bredd: 1.75, r: 2.75, form: "cirkel" },
+  "Män":   { farg: "#004990", bredd: 1.75, r: 2.75, form: "cirkel" },
+  Halland: { farg: "#83888A", bredd: 1.4, r: 0, form: "ingen" }
 };
 const KON = ["Totalt", "Kvinnor", "Män"];
 // Riket som tvilling i samma panel: samma färg, streckad, ihåliga punkter
 const RIKET_STIL = { bredd: 1.25, streck: "5,4", hal: true };
 // Etiketterna vid linjeslutet och axlarna (hosrapportens grafspråk)
-const ETIKETT = { storlek: 13, avstand: 17, hake: "#8E8E89", ref: "#4E5450" };
-const AXEL = { text: "#1A1A1A", grid: "#CBCBC4", linje: "#1A1A1A" };
-// Egen jämförelse: validerad palett ur profilens färger
-const EGEN_FARGER = ["#1F5FA8", "#E06D00", "#007A5C", "#6650B8", "#B8321F", "#2390C8", "#8C7A00", "#A0587F"];
+const ETIKETT = { storlek: 13, avstand: 17, hake: "#83888A", ref: "#000000" };
+const AXEL = { text: "#000000", grid: "#D6D6D6", linje: "#000000" };
+// Egen jämförelse: åtta färger ur manualens palett (Blå 1, Gul 1, Grön 1, Lila 1, Röd 1, Blå 2, Brun 2, Lila 2)
+const EGEN_FARGER = ["#004990", "#FF7E00", "#00664D", "#433C9D", "#A51300", "#2DB8F6", "#895B42", "#6473D9"];
 const EGEN_MAX = EGEN_FARGER.length;
 const XAR = [2014, 2018, 2022, 2026];
 const ALDRAR = ["16–29", "30–44", "45–64", "65–84", "85+"];
 const UTBILDNING = ["Förgymnasial", "Gymnasial", "Eftergymnasial"];
 const FODELSE = ["Inrikes född", "Utrikes född"];
+const ARBETE = ["Arbetar", "Arbetar inte"];
 // Nivåernas färger, ur samma validerade palett som egen jämförelse. Färgen
 // följer gruppen, inte ordningen.
 const NIVA_FARG = {
-  "16–29": "#2390C8", "30–44": "#007A5C", "45–64": "#8C7A00", "65–84": "#E06D00", "85+": "#B8321F",
-  "Förgymnasial": "#E06D00", "Gymnasial": "#6650B8", "Eftergymnasial": "#1F5FA8",
-  "Inrikes född": "#1F5FA8", "Utrikes född": "#E06D00"
+  "16–29": "#2DB8F6", "30–44": "#004990", "45–64": "#00AB60", "65–84": "#FF7E00", "85+": "#A51300",
+  "Förgymnasial": "#FF7E00", "Gymnasial": "#433C9D", "Eftergymnasial": "#004990",
+  "Arbetar": "#004990", "Arbetar inte": "#FF7E00",
+  "Inrikes född": "#004990", "Utrikes född": "#FF7E00"
 };
 // Testutfall (RegSO-punkterna och bockarna i kommunpanelerna). Som i
 // rapportens tabeller: grön bock = statistiskt säkerställd, grått = inte.
@@ -108,12 +128,13 @@ const SAK_FARG = "#00664D";
 const UTFALL = {
   hogre: { farg: SAK_FARG, sak: true, text: "statistiskt säkerställt högre än länet" },
   lagre: { farg: SAK_FARG, sak: true, text: "statistiskt säkerställt lägre än länet" },
-  ingen: { farg: "#9AA09D", sak: false, text: "ingen statistiskt säkerställd skillnad mot länet" },
-  ej:    { farg: "#9AA09D", sak: false, text: "inte testat" }
+  ingen: { farg: "#83888A", sak: false, text: "ingen statistiskt säkerställd skillnad mot länet" },
+  ej:    { farg: "#83888A", sak: false, text: "inte testat" }
 };
 const NIVA_TITEL = {
   lan: "länet över tid och jämfört med riket", kon: "kvinnor och män", alder: "åldersgrupper",
-  utbildning: "utbildningsnivå", fodelse: "födelseland", kommun: "kommunerna", regso: "områden i länet (RegSO)"
+  utbildning: "utbildningsnivå", arbete: "arbete", fodelse: "födelseland", kommun: "kommunerna",
+  regso: "områden i länet (RegSO)"
 };
 const VET_INTE = /^(vet inte|osäker|ingen åsikt|vill inte)/i;
 const LOGO = "../logo_farg.svg";
@@ -165,6 +186,15 @@ function bock(g, cx, cy, r = 6) {
   return b;
 }
 
+// Ljus ton av en serie (förbindelselinjer, konfidensintervall): manualens tredje ton i samma
+// färgfamilj, i stället för sänkt opacitet (manualen: ingen ändrad opacitet)
+const LJUS_TON = {
+  "#00664D": "#C1E8C4", "#00AB60": "#C1E8C4", "#004990": "#A2D9F8", "#2DB8F6": "#A2D9F8",
+  "#FF7E00": "#FFEA96", "#433C9D": "#C0C6FF", "#6473D9": "#C0C6FF", "#A51300": "#FFBFC1",
+  "#895B42": "#C69675", "#83888A": "#D6D6D6"
+};
+const ljusTon = (c) => LJUS_TON[String(c).toUpperCase()] || "#D6D6D6";
+
 // Textfärg för en serie: seriens nyans, mörkad tills kontrasten mot vitt är
 // minst 4,5:1 (WCAG 1.4.3)
 function luminans(c) {
@@ -172,6 +202,22 @@ function luminans(c) {
   const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
   return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
 }
+// Svarsfördelningar: manualens toner i steg, ingen interpolerad skala. Från Grön 1 över
+// Grön 2, Grön 3, Blå 3 och Blå 2 till Blå 1; färre alternativ tar jämnt valda steg ur raden,
+// fler än sex får Grön 4 och Blå 4 i mitten.
+const FORD_STEG = ["#00664D", "#00AB60", "#C1E8C4", "#A2D9F8", "#2DB8F6", "#004990"];
+function fordFarger(n) {
+  if (n <= 0) return [];
+  if (n === 1) return [FORD_STEG[0]];
+  if (n <= 6) return d3.range(n).map(i => FORD_STEG[Math.round(i * 5 / (n - 1))]);
+  const rad = n === 7
+    ? [...FORD_STEG.slice(0, 3), "#E3F4E2", ...FORD_STEG.slice(3)]
+    : [...FORD_STEG.slice(0, 3), "#E3F4E2", "#E2F6FF", ...FORD_STEG.slice(3)];
+  return d3.range(n).map(i => rad[Math.min(i, rad.length - 1)]);
+}
+// Siffra på en stapel: vit på mörka toner, svart på ljusa (den med högst kontrast)
+const textPa = (c) => (1.05 / (luminans(c) + 0.05) >= (luminans(c) + 0.05) / 0.05 ? "#FFFFFF" : FARG.ink);
+
 const textFargCache = new Map();
 function textFarg(c) {
   if (textFargCache.has(c)) return textFargCache.get(c);
@@ -216,13 +262,23 @@ function markorIkon(parent, s, bredd = 24) {
 // =============================================================================
 // MONTERING
 // =============================================================================
+// En hämtning per indikator och sida: alla figurer för samma id delar löftet
+const indikatorCache = new Map();
+function hamtaIndikator(id) {
+  if (!indikatorCache.has(id)) {
+    const lofte = fetch(`../data/ind/${id}.json`).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+    lofte.catch(() => indikatorCache.delete(id));      // nytt försök nästa gång
+    indikatorCache.set(id, lofte);
+  }
+  return indikatorCache.get(id);
+}
+
 export function hlvMontera(rot = document) {
   const platser = [...rot.querySelectorAll(".hlv-figur[data-id]:not([data-monterad])")];
   const ladda = (el) => {
     if (el.dataset.monterad) return;
     el.dataset.monterad = "1";
-    fetch(`../data/ind/${el.dataset.id}.json`)
-      .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    hamtaIndikator(el.dataset.id)
       .then(data => { el.innerHTML = ""; el.appendChild(hlvFigur(data, el.dataset.niva || "utforska")); })
       .catch(err => {
         el.innerHTML = `<p class="hlv-fel">Diagrammet kunde inte laddas (${el.dataset.id}).</p>`;
@@ -322,12 +378,17 @@ export function hlvFigur(data, niva = "utforska") {
     riket: harRiket ? "egen" : "av",                 // egen | samma | av
     skala: globalSkala,
     fraga: 0,
-    bygg: { geo: "Halland", kon: "Totalt", alder: "alla" }
+    bygg: { geo: "Halland", kon: "Totalt", alder: "alla" },
+    // Karta eller diagram (nivåerna regso och kommun). Gäller bara den här
+    // figuren och sparas inte: RegSO börjar i kartan, kommunerna i diagrammet.
+    visning: niva === "regso" ? "karta" : "diagram"
   };
+  const harKarta = nivaLage && (niva === "regso" ? sk.some(d => d.gt === "RegSO") : niva === "kommun" && kommuner.length > 0);
   let tabell = { rubriker: [], rader: [] }, tabellSynlig = false;
   let byggEl = null, diagramEl = null;
 
-  window.addEventListener("hlv-skala", (e) => { if (st.skala !== e.detail) { st.skala = e.detail; if (ram.container.node().isConnected) rita(); } });
+  // Skalan gäller inte kartan: rita inte om (och tappa inte zoomen) i kartläget
+  window.addEventListener("hlv-skala", (e) => { if (st.skala !== e.detail) { st.skala = e.detail; if (ram.container.node().isConnected && !(harKarta && st.visning === "karta")) rita(); } });
   window.addEventListener("hlv-egen", () => { if (st.vy === "egen" && ram.container.node().isConnected) { uppdateraBygg(); ritaEgen(); } });
 
   // ── Reglage ──
@@ -411,9 +472,13 @@ export function hlvFigur(data, niva = "utforska") {
     return `<p><b>${m.typ}</b>${m.antal > 1 ? ` · ${m.antal} frågor` : ""}</p><ul class="hlv-info-lista">${li}</ul>` +
       (m.regel ? `<p>${m.regel}</p>` : "") + `<p>Frågenummer avser 2026 års enkät.</p>`;
   }
-  function verktyg(svg, W, H, subtitle, caption) {
-    addExportButton(ram.container, svg.node(), { title: data.rubrik, subtitle, caption, width: W, height: H, logo: LOGO,
-      altText: `${data.rubrik}. ${subtitle}`, info: infoHtml() });
+  // svg: d3-urval eller nod. matt: { width, height } som kan ändras efteråt
+  // (kartan räknar sina mått först när den ritas); alt: egen aria-text
+  function verktyg(svg, W, H, subtitle, caption, { matt = null, alt = null } = {}) {
+    const exportOpt = { title: data.rubrik, subtitle, caption, width: W, height: H, logo: LOGO,
+      altText: alt || `${data.rubrik}. ${subtitle}`, info: infoHtml() };
+    if (matt) ["width", "height"].forEach(k => Object.defineProperty(exportOpt, k, { get: () => matt[k], enumerable: true }));
+    addExportButton(ram.container, svg && svg.node ? svg.node() : svg, exportOpt);
     const knappar = ram.tools.select(".graf-tools-knappar");
     knappar.insert("button", ":first-child").attr("type", "button")
       .attr("class", "graf-ikonknapp").attr("aria-label", "Visa som tabell").attr("data-tip", "Visa tabell")
@@ -448,13 +513,22 @@ export function hlvFigur(data, niva = "utforska") {
     ram.body.selectAll(".graf-meny").remove();
     if (nivaLage) {
       reglage.selectAll("*").remove();
-      if (niva !== "regso") {
+      const grupp = (etikett) => {
         const g = reglage.append("div").attr("class", "hlv-reglage-grupp");
-        g.append("span").attr("class", "hlv-reglage-etikett").text("Skala");
-        skalVal(g);
+        g.append("span").attr("class", "hlv-reglage-etikett").text(etikett);
+        return g;
+      };
+      const kartlage = harKarta && st.visning === "karta";
+      if (harKarta) {
+        const val = niva === "regso" ? ["karta", "diagram"] : ["diagram", "karta"];
+        segment(grupp("Visa"), { options: val.map(v => v === "karta" ? "Karta" : "Diagram"), activeIndex: val.indexOf(st.visning),
+          onSelect: (i) => { if (st.visning !== val[i]) { st.visning = val[i]; rita(); } } });
       }
+      if (niva !== "regso" && !kartlage) skalVal(grupp("Skala"));
+      stangKarta();
       ram.svgWrap.selectAll("*").remove();
-      ritaNiva();
+      ram.container.classed("hlv-kartlage", kartlage);
+      if (kartlage) ritaKarta(); else ritaNiva();
       tabellEl.style("display", tabellSynlig ? null : "none");
       return;
     }
@@ -523,8 +597,8 @@ export function hlvFigur(data, niva = "utforska") {
 
   function legendSerier(P, punkter = false) {
     if (st.dela === "kommun") {
-      return legend([{ namn: "Kommunen (i första panelen länet)", farg: SERIE.Totalt.farg, bredd: SERIE.Totalt.bredd, form: "cirkel" },
-        { namn: "Länet, som jämförelse", farg: SERIE.Halland.farg, bredd: SERIE.Halland.bredd, form: "ingen" }]);
+      return legend([{ namn: "Kommunen", farg: SERIE.Totalt.farg, bredd: SERIE.Totalt.bredd, form: "cirkel" },
+        { namn: "Länet som jämförelse", farg: SERIE.Halland.farg, bredd: SERIE.Halland.bredd, form: "ingen" }]);
     }
     const p0 = P.lista[0];
     const poster = p0.serier.filter(s => !s.ref && !s.riket).map(s => ({ namn: s.namn, farg: s.farg, bredd: s.bredd, form: s.form }));
@@ -673,7 +747,8 @@ export function hlvFigur(data, niva = "utforska") {
     const k = s.width / W, ox = s.left - b.left, oy = s.top - b.top;
     const x0 = ox + ruta.x0 * k, x1 = ox + ruta.x1 * k, y0 = oy + ruta.y0 * k, y1 = oy + ruta.y1 * k;
     const minX = Math.max(c.left, 0) - b.left + 4, maxX = Math.min(c.right, document.documentElement.clientWidth) - b.left - 4;
-    node.style.maxWidth = `${Math.round(Math.min(440, Math.max(220, maxX - minX)))}px`;   // aldrig bredare än figurrutan
+    // Högst 320 px (täcker mindre av diagrammet), aldrig bredare än figurrutan
+    node.style.maxWidth = `${Math.round(Math.min(320, Math.max(220, maxX - minX)))}px`;
     const w = node.offsetWidth, h = node.offsetHeight, luft = 16;
     const minY = Math.max(c.top, 0) - b.top + 4, maxY = Math.min(c.bottom, window.innerHeight) - b.top - 4;
     const hoger = x1 + luft, vanster = x0 - luft - w;
@@ -713,7 +788,7 @@ export function hlvFigur(data, niva = "utforska") {
     // Etikettkolumnen till höger: så bred som den bredaste etiketten. Bara
     // namnet står vid linjen; värdena finns i tabellen och verktygstipset.
     const etikettText = (s) => kort(s.kortNamn || s.namn, smal ? 16 : (egen ? 24 : 26));
-    const textW = d3.max(pan.flatMap(p => p.serier), s => matText(etikettText(s), { size: etStorlek, weight: 600 })) || 40;
+    const textW = d3.max(pan.flatMap(p => p.serier), s => matText(etikettText(s), { size: etStorlek, weight: 700 })) || 40;
     const hoger = Math.min(smal ? 118 : (egen ? 190 : 230), textW + 26);
 
     // Kolumner: så många att panelerna blir minst ~175 px breda (par: 150 px)
@@ -754,10 +829,10 @@ export function hlvFigur(data, niva = "utforska") {
     const harBrott = brott && data.ar.some(a => a < brott);
     const pos = (i) => ({ c: i % cols, r: Math.floor(i / cols) });
 
-    // Kolumnrubriker i rutnätet (HALLAND | RIKET)
+    // Kolumnrubriker i rutnätet (Halland | Riket), inga versaler (grafiska manualen)
     if (P.kolRubriker) d3.range(cols).forEach(c => svg.append("text")
-      .attr("x", colX(c)).attr("y", 12).attr("font-family", TYP.ui).attr("font-size", 10.5).attr("font-weight", 600)
-      .attr("letter-spacing", "0.06em").attr("fill", FARG.text).text(P.kolRubriker[c % gs].toUpperCase()));
+      .attr("x", colX(c)).attr("y", 12).attr("font-family", TYP.ui).attr("font-size", 12).attr("font-weight", 700)
+      .attr("fill", FARG.text).text(P.kolRubriker[c % gs]));
 
     // Direktetiketter i den första panelen längst till höger i en rad som har data
     const harData = (p) => p.serier.some(s => !s.ref && finnsSerie(s.geo, s.gt, s.g));
@@ -775,7 +850,7 @@ export function hlvFigur(data, niva = "utforska") {
         // Bocken före namnet: textens bredd går inte att mäta innan diagrammet syns
         if (p.bock) bock(svg, px + 6, py - 13.5, 6);
         svg.append("text").attr("x", px + (p.bock ? 17 : 0)).attr("y", py - 9).attr("font-family", TYP.ui).attr("font-size", 13)
-          .attr("font-weight", 650).attr("fill", FARG.ink).text(p.titel);
+          .attr("font-weight", 700).attr("fill", FARG.ink).text(p.titel);
       }
 
       // Grid och axlar
@@ -833,13 +908,13 @@ export function hlvFigur(data, niva = "utforska") {
           et.append("path").attr("d", `M${x0},${e.ideal}H${lx - 9}V${e.y}H${lx - 3}`)
             .attr("fill", "none").attr("stroke", ETIKETT.hake).attr("stroke-width", 0.6);
           et.append("text").attr("x", lx).attr("y", e.y).attr("dy", "0.35em").attr("font-family", TYP.ui).attr("font-size", etStorlek)
-            .attr("font-weight", e.s.ref || e.s.riket ? 400 : 600)
+            .attr("font-weight", e.s.ref || e.s.riket ? 400 : 700)
             .attr("fill", e.s.ref ? ETIKETT.ref : textFarg(e.s.farg)).text(etikettText(e.s));
         });
       }
 
       // Hårkors och tooltip bara i den här panelen; punkterna för året förstoras
-      const hair = g.append("line").attr("y1", -4).attr("y2", ph).attr("stroke", "#9aa09d").attr("stroke-width", 1)
+      const hair = g.append("line").attr("y1", -4).attr("y2", ph).attr("stroke", "#83888A").attr("stroke-width", 1)
         .attr("pointer-events", "none").style("display", "none");
       const fokus = g.append("g").attr("pointer-events", "none");
       const visa = (event) => {
@@ -875,56 +950,70 @@ export function hlvFigur(data, niva = "utforska") {
   }
 
   // ===========================================================================
-  // ETT ÅR: punktdiagram (frågan finns bara ett år). Riket alltid som ihålig
-  // tvilling på samma rad, förbunden med Hallands punkt.
+  // ETT ÅR: liggande lollipop (frågan finns bara ett år), som i kompetens-
+  // rapporten. En rad per grupp: stammen går från skalans början (0 procent
+  // eller skalans lägsta värde) till värdet, så att dess längd motsvarar
+  // värdet. Riket står som ihålig ring på samma rad och jämförelsen (alla
+  // 16–84 år, länet) som ett grått streck. Värdet står i en kolumn till höger.
   // ===========================================================================
   function ritaEttAr({ P = paneler({ tvillingAlltid: true }), mal = ram.svgWrap, W = ritW(), sub = null, egen = false, tip = null } = {}) {
     const ar = indAr[0];
     const pan = P.lista;
     const smal = W < 600;
     const antalSerier = d3.max(pan, p => p.serier.filter(s => !s.ref && !s.riket).length) || 1;
-    const mL = smal ? 118 : (egen ? 190 : 160), mR = 70, mT = 30, radH = antalSerier > 1 ? 18 + antalSerier * 13 : 30;
+    const mL = smal ? 118 : (egen ? 190 : 160), mR = 70, mT = 30, radH = antalSerier > 1 ? 20 + antalSerier * 15 : 36;
+    const pr = antalSerier > 1 ? 4.6 : 6;                     // punktens radie
     const H = mT + pan.length * radH + 30;
     const varden = [];
     pan.forEach(p => p.serier.forEach(s => { const d = rad(ar, s.geo, s.gt, s.g); if (synlig(d)) varden.push(d.v); }));
-    const { dom, avkortad } = yDomän(varden);
+    // Axeln börjar på skalans början; Skala: Hela ger hela skalan
+    const hela = andel ? [0, 100] : (data.skala || [0, d3.max(varden) || 1]);
+    const vMax = varden.length ? d3.max(varden) : hela[1];
+    const xs = d3.scaleLinear().domain([hela[0], st.skala === "hela" ? hela[1] : vMax + (vMax - hela[0]) * 0.06]).nice(smal ? 4 : 5);
+    const dom = [hela[0], Math.min(xs.domain()[1], hela[1])], avkortad = false;
     const x = d3.scaleLinear().domain(dom).range([mL, W - mR]);
+    const x0 = x(hela[0]);
     const svg = mal.append("svg").attr("class", "graf-svg").attr("viewBox", `0 0 ${W} ${H}`).attr("preserveAspectRatio", "xMidYMid meet");
-    x.ticks(smal ? 4 : 6).forEach(t => {
-      svg.append("line").attr("x1", x(t)).attr("x2", x(t)).attr("y1", mT - 8).attr("y2", H - 28).attr("stroke", "#e3e5e4").attr("stroke-dasharray", "2,3");
-      svg.append("text").attr("x", x(t)).attr("y", H - 12).attr("text-anchor", "middle").attr("font-family", TYP.ui).attr("font-size", 11.5)
+    // Lager: markering, stödlinjer, stammar, punkter och text
+    const gHover = svg.append("g"), gGrid = svg.append("g"), gStam = svg.append("g"), gRad = svg.append("g");
+    x.ticks(smal ? 3 : 5).forEach(t => {
+      gGrid.append("line").attr("x1", x(t)).attr("x2", x(t)).attr("y1", mT - 8).attr("y2", H - 28).attr("stroke", "#D6D6D6").attr("stroke-dasharray", "4,4");
+      gGrid.append("text").attr("x", x(t)).attr("y", H - 12).attr("text-anchor", "middle").attr("font-family", TYP.ui).attr("font-size", 12)
         .attr("fill", FARG.text).text(andel ? `${fmtTal(t)} %` : fmtTal(t));
     });
     pan.forEach((p, i) => {
       const cy = mT + i * radH + radH / 2;
-      const bakgrund = svg.append("rect").attr("x", 0).attr("y", cy - radH / 2).attr("width", W).attr("height", radH).attr("rx", 6).attr("fill", "transparent");
-      if (i) svg.append("line").attr("x1", 0).attr("x2", W).attr("y1", cy - radH / 2).attr("y2", cy - radH / 2).attr("stroke", "#f0f1f0");
-      const namnText = svg.append("text").attr("x", mL - 14).attr("y", cy).attr("dy", "0.35em").attr("text-anchor", "end").attr("font-family", TYP.ui)
-        .attr("font-size", smal ? 11.5 : 12.5).attr("font-weight", 600).attr("fill", FARG.ink).text(kort(p.titel || p.etikett, egen ? 28 : 22));
-      if (p.bock) { namnText.attr("x", mL - 30); bock(svg, mL - 20, cy, 6); }
-      p.serier.filter(s => s.ref).forEach(s => {
-        const d = rad(ar, s.geo, s.gt, s.g); if (!synlig(d)) return;
-        svg.append("line").attr("x1", x(d.v)).attr("x2", x(d.v)).attr("y1", cy - radH / 2 + 5).attr("y2", cy + radH / 2 - 5)
-          .attr("stroke", s.farg).attr("stroke-width", 1.6).attr("stroke-linecap", "round");
-      });
+      const bakgrund = gHover.append("rect").attr("x", 0).attr("y", cy - radH / 2).attr("width", W).attr("height", radH).attr("rx", 6).attr("fill", "transparent");
+      if (i) gGrid.append("line").attr("x1", 0).attr("x2", W).attr("y1", cy - radH / 2).attr("y2", cy - radH / 2).attr("stroke", "#EBEBEB");
+      // Etiketten vänsterställd; grön bock i slutet av etikettkolumnen
+      gRad.append("text").attr("x", 0).attr("y", cy).attr("dy", "0.35em").attr("text-anchor", "start").attr("font-family", TYP.ui)
+        .attr("font-size", smal ? 12 : 13).attr("font-weight", 500).attr("fill", FARG.ink)
+        .text(kort(p.titel || p.etikett, (egen ? 28 : 22) - (p.bock ? 3 : 0)));
+      if (p.bock) bock(gRad, mL - 20, cy, 6);
       const egna = p.serier.filter(s => !s.ref && !s.riket);
-      const markorer = svg.append("g");
       egna.forEach((s, k) => {
-        const dy = (k - (egna.length - 1) / 2) * 13;
+        const dy = (k - (egna.length - 1) / 2) * 15;
         const d = rad(ar, s.geo, s.gt, s.g);
         const rs = p.serier.find(q => q.riket && q.bas === s);
         const dr = rs && rad(ar, rs.geo, rs.gt, rs.g);
-        if (synlig(d) && synlig(dr)) svg.append("line").attr("x1", x(d.v)).attr("x2", x(dr.v)).attr("y1", cy + dy).attr("y2", cy + dy)
-          .attr("stroke", s.farg).attr("stroke-width", 1.4).attr("stroke-opacity", 0.4).attr("stroke-linecap", "round");
-        if (synlig(dr)) markor(markorer, x(dr.v), cy + dy, "cirkel", rs.farg, s.r + 0.6, true);
-        if (synlig(d)) markor(markorer, x(d.v), cy + dy, "cirkel", s.farg, s.r + 0.9, s.hal);
+        if (synlig(d)) gStam.append("line").attr("x1", x0).attr("x2", x(d.v)).attr("y1", cy + dy).attr("y2", cy + dy)
+          .attr("stroke", s.farg).attr("stroke-width", antalSerier > 1 ? 2 : 2.6).attr("stroke-linecap", "round")
+          .attr("stroke-dasharray", s.hal ? "4,3" : null);
+        if (synlig(dr)) markor(gRad, x(dr.v), cy + dy, "cirkel", rs.farg, pr - 0.6, true).attr("stroke-width", 1.8);
+        if (synlig(d)) { const m = markor(gRad, x(d.v), cy + dy, "cirkel", s.farg, pr, s.hal); if (m && !s.hal) m.attr("stroke-width", 2); }
+      });
+      // Jämförelsen (alla, länet) som grått streck ovanpå stammen
+      p.serier.filter(s => s.ref).forEach(s => {
+        const d = rad(ar, s.geo, s.gt, s.g); if (!synlig(d)) return;
+        gRad.append("line").attr("x1", x(d.v)).attr("x2", x(d.v)).attr("y1", cy - radH / 2 + 6).attr("y2", cy + radH / 2 - 6)
+          .attr("stroke", s.farg).attr("stroke-width", 2).attr("stroke-linecap", "round");
       });
       const hs = huvudserie(p), tot = hs && rad(ar, hs.geo, hs.gt, hs.g);
-      if (synlig(tot)) svg.append("text").attr("x", W - mR + 10).attr("y", cy).attr("dy", "0.35em").attr("font-family", TYP.ui)
-        .attr("font-size", 12).attr("font-weight", 600).attr("fill", FARG.ink).text(fmtVE(tot.v));
+      if (synlig(tot)) gRad.append("text").attr("x", W - mR + 10).attr("y", cy).attr("dy", "0.35em").attr("font-family", TYP.ui)
+        .attr("font-size", 12).attr("font-weight", 700).attr("fill", FARG.ink).style("font-variant-numeric", "tabular-nums").text(fmtVE(tot.v));
       const band = svg.append("rect").attr("x", 0).attr("y", cy - radH / 2).attr("width", W).attr("height", radH).attr("fill", "transparent");
       band.on("pointermove pointerdown", () => {
-        bakgrund.attr("fill", "#f3f5f4");
+        bakgrund.attr("fill", "#E3F4E2");
         const html = tip ? tip(p, ar) : egen ? egenTip(P.lista.map(q => q.serier[0]), ar, hs && hs.namn) : tidTip(p, ar);
         visaTip(html, svg.node(), W, { x0: mL, x1: W - mR, y0: cy - radH / 2, y1: cy + radH / 2 }, "ovanunder");
       }).on("pointerleave", () => { bakgrund.attr("fill", "transparent"); tooltip.dolj(); });
@@ -979,6 +1068,12 @@ export function hlvFigur(data, niva = "utforska") {
       serier = gruppSerier("Utbildning", UTBILDNING, g => g);
       sub = `${MATT} efter högsta utbildning, 25–84 år${data.utbildning_standardiserad ? ", åldersstandardiserad: grupperna har räknats om till samma åldersfördelning" : ""}.`;
       under = "25–84 år";
+    } else if (niva === "arbete") {
+      const alder = `${data.arbete_alder || "25–64"} år`;
+      serier = gruppSerier("Arbete", ARBETE, g => g);
+      sub = `${MATT} efter om man arbetar, ${alder}${data.arbete_standardiserad ? ", åldersstandardiserad: grupperna har räknats om till samma åldersfördelning" : ""}.` +
+        (ettAr ? "" : " Frågan om sysselsättning ändrades 2026.");
+      under = alder;
     } else {
       serier = gruppSerier("Födelseland", FODELSE, g => g);
       sub = `${MATT}, 16–84 år.`;
@@ -990,7 +1085,7 @@ export function hlvFigur(data, niva = "utforska") {
       return;
     }
     // Linjediagrammen har namnen vid linjeslutet och ingen förklaringsrad
-    // (hosrapportens grafspråk); punktdiagrammet för ett år behåller den
+    // (hosrapportens grafspråk); lollipopdiagrammet för ett år behåller den
     legend(ettAr ? serier.map(s => ({ namn: s.namn, farg: s.farg, bredd: s.ref ? 1.3 : s.bredd, form: s.ref ? "ingen" : s.form, hal: s.hal, streck: s.streck })) : []);
     const tip = (p, ar) => nivaTip(p.serier, ar, under);
     if (ettAr) {
@@ -1005,9 +1100,10 @@ export function hlvFigur(data, niva = "utforska") {
   }
 
   // RegSO: ett område per rad, grupperat per kommun (norr till söder) och
-  // sorterat efter värde. Punkten är skattningen, strecket 95 % KI, den
-  // streckade lodräta linjen länet. Färgen är testets utfall mot länet.
-  function ritaOmraden() {
+  // sorterat efter värde. Punkten är skattningen, stammen går från länets
+  // heldragna linje och det ljusa fältet är 95 % KI. Färgen är testets utfall mot länet.
+  // Underlaget för RegSO (lollipopdiagrammet, kartan och tabellen)
+  function omradeUnderlag() {
     const omrSk = sk.filter(d => d.gt === "RegSO");
     const ar = d3.max(omrSk, d => d.ar);
     const lan = rad(ar, "Halland", "Totalt", "Totalt");
@@ -1016,13 +1112,27 @@ export function hlvFigur(data, niva = "utforska") {
     const rader = omrSk.filter(d => d.ar === ar && synlig(d)).map(d => ({ d, kod: d.g,
       namn: (namn.get(d.g) || {}).namn || d.g, kommun: (namn.get(d.g) || {}).kommun || "", u: ut[d.g] || "ej" }));
     const dolda = omrSk.filter(d => d.ar === ar && !synlig(d)).length;
-    if (!rader.length) {
-      ram.svgWrap.append("p").attr("class", "hlv-tom").text(`Inget område har tillräckligt många svarande (minst 100) för att redovisas ${ar}.`);
-      return;
-    }
+    // Gränserna kommer från konfig/installningar.R via indikatorfilen
+    const minN = data.min_n_regso ?? 50, osakerN = data.osaker_n ?? 100;
+    const harOsaker = rader.some(r => r.d.o);
     const ordning = (data.kommuner_ordning || []).filter(k => rader.some(r => r.kommun === k));
     const grupper = [...ordning, ...[...new Set(rader.map(r => r.kommun))].filter(k => !ordning.includes(k))]
       .map(k => ({ kommun: k, rader: rader.filter(r => r.kommun === k).sort((a, b) => b.d.v - a.d.v) }));
+    return { ar, lan, rader, dolda, minN, osakerN, harOsaker, grupper };
+  }
+  function omradeTabell(grupper, osakerN) {
+    sattTabell(["Kommun", "Område", "Värde", "95 % KI, nedre", "95 % KI, övre", "Antal svarande", "Jämfört med länet"],
+      grupper.flatMap(g => g.rader.map(r => [g.kommun, r.namn, fmtV(r.d.v), fmtV(r.d.l), fmtV(r.d.h), r.d.n,
+        UTFALL[r.u].text + (r.d.o ? ` (färre än ${osakerN} svarande, mer osäker)` : "")])));
+  }
+  const omradeTomText = (minN, ar) => `Inget område har tillräckligt många svarande (minst ${minN}) för att redovisas ${ar}.`;
+
+  function ritaOmraden() {
+    const { ar, lan, rader, dolda, minN, osakerN, harOsaker, grupper } = omradeUnderlag();
+    if (!rader.length) {
+      ram.svgWrap.append("p").attr("class", "hlv-tom").text(omradeTomText(minN, ar));
+      return;
+    }
 
     const W = ritW(), smal = W < 600;
     const mL = smal ? 150 : 230, mR = 64, mT = 30, radH = 19, kommunH = 26, mB = 30;
@@ -1035,43 +1145,54 @@ export function hlvFigur(data, niva = "utforska") {
     lo = Math.max(andel ? 0 : -Infinity, lo - pad); hi = Math.min(andel ? 100 : Infinity, hi + pad);
     const x = d3.scaleLinear().domain([lo, hi]).nice(6).range([mL, W - mR]);
     const svg = ram.svg(W, H);
-    x.ticks(smal ? 4 : 6).forEach(t => {
-      svg.append("line").attr("x1", x(t)).attr("x2", x(t)).attr("y1", mT - 6).attr("y2", H - mB + 4).attr("stroke", "#e3e5e4").attr("stroke-dasharray", "2,3");
-      svg.append("text").attr("x", x(t)).attr("y", H - 10).attr("text-anchor", "middle").attr("font-family", TYP.ui).attr("font-size", 11.5)
+    // Liggande lollipop (som i kompetensrapporten): stammen går från länets linje till
+    // områdets värde, åt höger för områden över länet och åt vänster för områden under.
+    // Det ljusa fältet bakom stammen är 95 % konfidensintervall. Lager: markering,
+    // stödlinjer, intervall, stammar, länets linje, punkter och text.
+    const gHover = svg.append("g"), gGrid = svg.append("g"), gBand = svg.append("g"), gStam = svg.append("g"), gRef = svg.append("g"), gRad = svg.append("g");
+    x.ticks(smal ? 3 : 6).forEach(t => {
+      gGrid.append("line").attr("x1", x(t)).attr("x2", x(t)).attr("y1", mT - 6).attr("y2", H - mB + 4).attr("stroke", "#D6D6D6").attr("stroke-dasharray", "4,4");
+      gGrid.append("text").attr("x", x(t)).attr("y", H - 10).attr("text-anchor", "middle").attr("font-family", TYP.ui).attr("font-size", 12)
         .attr("fill", FARG.text).text(andel ? `${fmtTal(t)} %` : fmtTal(t, 1));
     });
+    const x0 = lan ? x(lan.v) : null;
     if (lan) {
-      svg.append("line").attr("x1", x(lan.v)).attr("x2", x(lan.v)).attr("y1", mT - 6).attr("y2", H - mB + 4)
-        .attr("stroke", FARG.text).attr("stroke-width", 1.2).attr("stroke-dasharray", "4,3");
-      svg.append("text").attr("x", x(lan.v)).attr("y", mT - 12).attr("text-anchor", "middle").attr("font-family", TYP.ui)
-        .attr("font-size", 11.5).attr("font-weight", 600).attr("fill", FARG.ink).text(`Länet ${fmtVE(lan.v)}`);
+      // Ingen vit kant här: den skulle klippa konfidensintervallens fält
+      gRef.append("line").attr("x1", x0).attr("x2", x0).attr("y1", mT - 6).attr("y2", H - mB + 4).attr("stroke", FARG.ink).attr("stroke-width", 2);
+      gRef.append("text").attr("x", x0).attr("y", mT - 12).attr("text-anchor", "middle").attr("font-family", TYP.ui)
+        .attr("font-size", 12).attr("font-weight", 700).attr("fill", FARG.ink).text(`Länet ${fmtVE(lan.v)}`);
     }
     grupper.forEach(g => {
-      svg.append("text").attr("x", 0).attr("y", g.y0 + 17).attr("font-family", TYP.ui).attr("font-size", 13)
-        .attr("font-weight", 650).attr("fill", FARG.ink).text(g.kommun);
+      gRad.append("text").attr("x", 0).attr("y", g.y0 + 17).attr("font-family", TYP.ui).attr("font-size", 13)
+        .attr("font-weight", 700).attr("fill", FARG.ink).text(g.kommun);
       g.rader.forEach(r => {
-        const f = UTFALL[r.u].farg;
-        const bakgrund = svg.append("rect").attr("x", 0).attr("y", r.y - radH / 2).attr("width", W).attr("height", radH).attr("rx", 4).attr("fill", "transparent");
-        svg.append("text").attr("x", mL - 12).attr("y", r.y).attr("dy", "0.35em").attr("text-anchor", "end").attr("font-family", TYP.ui)
+        const f = UTFALL[r.u].farg, sak = UTFALL[r.u].sak;
+        const bakgrund = gHover.append("rect").attr("x", 0).attr("y", r.y - radH / 2).attr("width", W).attr("height", radH).attr("rx", 4).attr("fill", "transparent");
+        gRad.append("text").attr("x", 0).attr("y", r.y).attr("dy", "0.35em").attr("text-anchor", "start").attr("font-family", TYP.ui)
           .attr("font-size", 12).attr("fill", FARG.ink).text(kort(r.namn, smal ? 20 : 32));
-        if (r.d.l != null && r.d.h != null) svg.append("line").attr("x1", x(r.d.l)).attr("x2", x(r.d.h)).attr("y1", r.y).attr("y2", r.y)
-          .attr("stroke", f).attr("stroke-width", 1.6).attr("stroke-opacity", 0.45).attr("stroke-linecap", "round");
-        markor(svg, x(r.d.v), r.y, "cirkel", f, 4.2);
-        if (UTFALL[r.u].sak) {
-          bock(svg, W - mR + 16, r.y, 6);
-          svg.append("text").attr("x", W - mR + 26).attr("y", r.y).attr("dy", "0.35em")
-            .attr("font-family", TYP.ui).attr("font-size", 11.5).attr("font-weight", 600).attr("fill", FARG.ink).text(fmtVE(r.d.v));
-        }
+        if (r.d.l != null && r.d.h != null) gBand.append("line").attr("x1", x(r.d.l)).attr("x2", x(r.d.h)).attr("y1", r.y).attr("y2", r.y)
+          .attr("stroke", ljusTon(f)).attr("stroke-width", 6);
+        if (x0 != null) gStam.append("line").attr("x1", x0).attr("x2", x(r.d.v)).attr("y1", r.y).attr("y2", r.y)
+          .attr("stroke", f).attr("stroke-width", 1.8).attr("stroke-linecap", "round");
+        // Ihålig punkt: färre än osakerN svarande, mer osäker siffra
+        const m = markor(gRad, x(r.d.v), r.y, "cirkel", f, 4.4, !!r.d.o);
+        if (m && !r.d.o) m.attr("stroke-width", 1.5);
+        // Värdet i en kolumn till höger, med grön bock när skillnaden mot länet är säkerställd
+        if (sak) bock(gRad, W - mR + 16, r.y, 6);
+        gRad.append("text").attr("x", W - mR + 26).attr("y", r.y).attr("dy", "0.35em")
+          .attr("font-family", TYP.ui).attr("font-size", 11.5).attr("font-weight", sak ? 700 : 400).attr("fill", FARG.ink)
+          .style("font-variant-numeric", "tabular-nums").text(fmtVE(r.d.v));
         svg.append("rect").attr("x", 0).attr("y", r.y - radH / 2).attr("width", W).attr("height", radH).attr("fill", "transparent")
           .on("pointermove pointerdown", () => {
-            bakgrund.attr("fill", "#f3f5f4");
+            bakgrund.attr("fill", "#E3F4E2");
             const diff = lan ? r.d.v - lan.v : null;
             const html = `<div class="hlv-tt"><div class="hlv-tt-rubrik"><span class="hlv-tt-ar">${r.namn}</span><span class="hlv-tt-under">${r.kommun}, ${ar}</span></div>` +
               `<table class="hlv-tt-tabell"><thead><tr><th></th><th>Värde</th></tr></thead><tbody>` +
               `<tr><td class="hlv-tt-namn"><span class="hlv-tt-prick" style="--farg:${f}"></span>Området</td><td><span class="hlv-tt-v">${fmtVE(r.d.v)}</span><span class="hlv-tt-ki">${fmtV(r.d.l)}–${fmtV(r.d.h)}</span></td></tr>` +
               (lan ? `<tr><td class="hlv-tt-namn">Länet</td><td><span class="hlv-tt-v hlv-tt-v--mjuk">${fmtVE(lan.v)}</span></td></tr>` : "") +
               `</tbody></table><div class="hlv-tt-fot">${diff != null ? `Skillnad mot länet: ${fmtDiff(diff)} ${ENHET_DIFF}. ` : ""}` +
-              `Testet: ${UTFALL[r.u].text}${UTFALL[r.u].sak ? " ✓" : ""}.${r.d.n != null ? ` ${fmtTal(r.d.n)} svarande.` : ""}</div></div>`;
+              `Testet: ${UTFALL[r.u].text}${UTFALL[r.u].sak ? " ✓" : ""}.${r.d.n != null ? ` ${fmtTal(r.d.n)} svarande.` : ""}` +
+              `${r.d.o ? ` Färre än ${osakerN} svarande: siffran är mer osäker.` : ""}</div></div>`;
             visaTip(html, svg.node(), W, { x0: mL, x1: W - mR, y0: r.y - radH / 2, y1: r.y + radH / 2 }, "ovanunder");
           })
           .on("pointerleave", () => { bakgrund.attr("fill", "transparent"); tooltip.dolj(); });
@@ -1079,15 +1200,78 @@ export function hlvFigur(data, niva = "utforska") {
     });
     legend([
       ...(rader.some(r => UTFALL[r.u].sak) ? [{ namn: "Statistiskt säkerställd skillnad mot länet (grön punkt)", farg: SAK_FARG, bredd: 0, bock: true }] : []),
-      { namn: "Ingen statistiskt säkerställd skillnad (grå punkt)", farg: UTFALL.ingen.farg, bredd: 0, form: "cirkel" }]);
-    const sub = `${MATT}, 16–84 år, ${ar}. En rad per område med minst ${100} svarande; strecket är 95 % konfidensintervall och den streckade linjen länets nivå.`;
+      { namn: "Ingen statistiskt säkerställd skillnad (grå punkt)", farg: UTFALL.ingen.farg, bredd: 0, form: "cirkel" },
+      ...(harOsaker ? [{ namn: `Färre än ${osakerN} svarande, mer osäker (ihålig punkt)`, farg: UTFALL.ingen.farg, bredd: 0, form: "cirkel", hal: true }] : [])]);
+    const sub = `${MATT}, 16–84 år, ${ar}. En rad per område med minst ${minN} svarande.` +
+      (lan ? " Linjerna utgår från länets nivå, den heldragna lodräta linjen: åt höger för områden över länet och åt vänster för områden under." : "") +
+      " Det ljusa fältet är 95 % konfidensintervall.";
     ram.setSubtitle(sub);
     const fot = [KALLA, `Områdena är SCB:s regionala statistikområden (RegSO), 2025 års indelning, efter adressen vid urvalsdragningen.`,
-      dolda ? `${dolda} områden med färre än 100 svarande visas inte.` : null, syntetisk ? "OBS: SYNTETISK TESTDATA." : null].filter(Boolean).join(" ");
+      harOsaker ? `Ihålig punkt: ${minN}–${osakerN - 1} svarande.` : null,
+      dolda ? `${dolda} områden med färre än ${minN} svarande visas inte.` : null, syntetisk ? "OBS: SYNTETISK TESTDATA." : null].filter(Boolean).join(" ");
     ram.setCaption(fot);
-    sattTabell(["Kommun", "Område", "Värde", "95 % KI, nedre", "95 % KI, övre", "Antal svarande", "Jämfört med länet"],
-      grupper.flatMap(g => g.rader.map(r => [g.kommun, r.namn, fmtV(r.d.v), fmtV(r.d.l), fmtV(r.d.h), r.d.n, UTFALL[r.u].text])));
+    omradeTabell(grupper, osakerN);
     verktyg(svg, W, H, sub, fot);
+  }
+
+  // ===========================================================================
+  // KARTA (nivåerna regso och kommun): hlvKarta ritar i figurens ram. Samma
+  // utfall, gränser och ord som diagrammen; tabellen är densamma som i
+  // diagramläget (RegSO) eller kommunernas senaste år (kommun).
+  // ===========================================================================
+  let aktivKarta = null, kartTur = 0;
+  function stangKarta() {
+    kartTur++;
+    if (aktivKarta) { aktivKarta.forstor(); aktivKarta = null; }
+  }
+  function ritaKarta() {
+    const tur = ++kartTur;
+    legend([]);
+    ram.svgWrap.append("p").attr("class", "hlv-tom hlv-karta-laddar").text("Kartan laddas …");
+    laddaKartgeo().then(geo => {
+      if (tur !== kartTur) return;                 // figuren har bytt läge under tiden
+      ram.svgWrap.selectAll(".hlv-karta-laddar").remove();
+      const regso = niva === "regso";
+      const kv = hlvKartvarden(data, regso ? "regso" : "kommun");
+      const ar = kv.ar;
+      let sub, fot, minN = null;
+      const osakerN = data.osaker_n ?? 100;
+      if (regso) {
+        const u = omradeUnderlag();
+        minN = u.minN;
+        if (!u.rader.length) { ram.svgWrap.append("p").attr("class", "hlv-tom").text(omradeTomText(u.minN, u.ar)); return; }
+        sub = `${MATT}, 16–84 år, ${ar}. Färgen visar nivån i området. Kraftig kontur: statistiskt säkerställd skillnad mot länet. ` +
+          `Streckat: färre än ${u.minN} svarande.`;
+        fot = [KALLA, "Områdena är SCB:s regionala statistikområden (RegSO), 2025 års indelning, efter adressen vid urvalsdragningen.",
+          syntetisk ? "OBS: SYNTETISK TESTDATA." : null].filter(Boolean).join(" ");
+        omradeTabell(u.grupper, u.osakerN);
+      } else {
+        const ut = utfallFor("kommun", true);
+        sub = `${MATT}, 16–84 år, ${ar}. Grön bock: kommunen skiljer sig statistiskt säkerställt från länet ${ar}.`;
+        fot = [KALLA, syntetisk ? "OBS: SYNTETISK TESTDATA." : null].filter(Boolean).join(" ");
+        const tabRad = (namn, d, u) => [namn, synlig(d) ? fmtV(d.v) : "–", synlig(d) ? fmtV(d.l) : "", synlig(d) ? fmtV(d.h) : "",
+          d && d.n != null ? d.n : "", u];
+        sattTabell(["Kommun", "Värde", "95 % KI, nedre", "95 % KI, övre", "Antal svarande", "Jämfört med länet"],
+          [...kommuner.map(k => tabRad(k, rad(ar, k, "Totalt", "Totalt"), UTFALL[ut[k] || "ej"].text)),
+            tabRad("Halland (länet)", rad(ar, "Halland", "Totalt", "Totalt"), "")]);
+      }
+      aktivKarta = hlvKarta(null, {
+        ram, typ: regso ? "omrade" : "kommun",
+        geo: regso ? geo.regso : geo.kommuner, nyckel: regso ? "regsokod" : "kommunnamn",
+        kommuner: regso ? geo.kommuner : null, orter: geo.orter,
+        varden: kv.varden, lan: kv.lan, ar, enhet: data.enhet, kommunOrdning: kv.kommunOrdning,
+        minN, osakerN, titel: `${data.rubrik}: ${NIVA_TITEL[niva]}`, underrubrik: sub, kalla: fot,
+        namnFranVarden: true,              // samma områdesnamn som i tabellen
+        altExtra: "Alla värden finns i tabellen (knappen Visa tabell)."
+      });
+      verktyg(aktivKarta.exportSvg, aktivKarta.exportMatt.width, aktivKarta.exportMatt.height, sub, ram.captionEl.text(),
+        { matt: aktivKarta.exportMatt, alt: aktivKarta.altText });
+    }).catch(err => {
+      if (tur !== kartTur) return;
+      ram.svgWrap.selectAll(".hlv-karta-laddar").remove();
+      ram.svgWrap.append("p").attr("class", "hlv-fel").text("Kartan kunde inte laddas. Välj Diagram för att se siffrorna.");
+      console.error("hlvKarta", data.id, err);
+    });
   }
 
   // ===========================================================================
@@ -1260,9 +1444,8 @@ export function hlvFigur(data, niva = "utforska") {
     const kat = [...new Map(fd.map(d => [d.kod, d.etikett || d.kod])).entries()]
       .sort((a, b) => +a[0] - +b[0]).map(([kod, etikett]) => ({ kod, etikett }));
     const ordnade = kat.filter(k => !VET_INTE.test(k.etikett));
-    const ramp = d3.interpolateRgbBasis(["#123f37", "#2f7d6d", "#8fc2b4", "#e6dcb8", "#c79a3c", "#8a5a12"]);
-    const farg = new Map(kat.map(k => [k.kod, VET_INTE.test(k.etikett) ? "#BFC3C1" :
-      ramp(ordnade.length > 1 ? ordnade.indexOf(k) / (ordnade.length - 1) : 0.2)]));
+    const steg = fordFarger(ordnade.length);
+    const farg = new Map(kat.map(k => [k.kod, VET_INTE.test(k.etikett) ? "#D6D6D6" : steg[ordnade.indexOf(k)]]));
 
     const valda = KON.filter(k => st.serier[k]);
     const medRiket = st.riket !== "av" && harRiketFo;
@@ -1296,7 +1479,7 @@ export function hlvFigur(data, niva = "utforska") {
       if (g.nySektion) svg.append("text").attr("x", 0).attr("y", g.sektY).attr("font-family", TYP.ui).attr("font-size", 13.5)
         .attr("font-weight", 700).attr("fill", FARG.ink).text(g.sektion);
       const t = svg.append("text").attr("x", 0).attr("y", g.y - 6).attr("font-family", TYP.ui).attr("font-size", 12)
-        .attr("font-weight", g.riket ? 500 : 600).attr("fill", g.riket ? FARG.text : FARG.ink);
+        .attr("font-weight", g.riket ? 400 : 700).attr("fill", g.riket ? FARG.text : FARG.ink);
       t.text(g.titel);
       g.ar.forEach((a, k) => {
         const cy = g.y + k * radH + radH / 2;
@@ -1317,7 +1500,7 @@ export function hlvFigur(data, niva = "utforska") {
             .on("pointerleave", () => tooltip.dolj());
           if (x1 - x0 > 26) svg.append("text").attr("x", (x0 + x1) / 2).attr("y", cy).attr("dy", "0.35em").attr("text-anchor", "middle")
             .attr("font-family", TYP.ui).attr("font-size", 10.5).attr("pointer-events", "none")
-            .attr("fill", d3.hsl(farg.get(kt.kod)).l < 0.5 ? "#fff" : FARG.ink).text(fmtTal(d.v));
+            .attr("fill", textPa(farg.get(kt.kod))).text(fmtTal(d.v));
         });
       });
     });
@@ -1372,7 +1555,7 @@ export function hlvFigur(data, niva = "utforska") {
     alt.forEach(([kod, etikett], i) => {
       const cy = mT + i * radH + radH / 2;
       svg.append("text").attr("x", mL - 10).attr("y", cy).attr("dy", "0.35em").attr("text-anchor", "end").attr("font-family", TYP.ui).attr("font-size", 12).attr("fill", FARG.ink).text(kort(etikett, smal ? 22 : 38));
-      svg.append("line").attr("x1", mL).attr("x2", W - mR).attr("y1", cy).attr("y2", cy).attr("stroke", "#eceeed");
+      svg.append("line").attr("x1", mL).attr("x2", W - mR).attr("y1", cy).attr("y2", cy).attr("stroke", "#D6D6D6");
       [...grupper].reverse().forEach(gr => { const d = hamta(kod, gr); if (d && !d.u && d.v != null) markor(svg, x(d.v), cy, gr.form, gr.farg, gr.r + 0.9, gr.hal); });
       // Tooltip: Halland och riket per grupp, med skillnaden
       const rader = hallandsGrupper.map(gr => {
@@ -1387,7 +1570,7 @@ export function hlvFigur(data, niva = "utforska") {
         `<div class="hlv-tt-fot">Andel av dem som besvarat frågan.${medRiket ? " Skillnad i procentenheter." : ""}</div></div>`;
       const bakgrund = svg.insert("rect", ":first-child").attr("x", 0).attr("y", cy - radH / 2).attr("width", W).attr("height", radH).attr("rx", 6).attr("fill", "transparent");
       svg.append("rect").attr("x", 0).attr("y", cy - radH / 2).attr("width", W).attr("height", radH).attr("fill", "transparent")
-        .on("pointermove pointerdown", () => { bakgrund.attr("fill", "#f3f5f4"); visaTip(html, svg.node(), W, { x0: mL, x1: W - mR, y0: cy - radH / 2, y1: cy + radH / 2 }, "ovanunder"); })
+        .on("pointermove pointerdown", () => { bakgrund.attr("fill", "#E3F4E2"); visaTip(html, svg.node(), W, { x0: mL, x1: W - mR, y0: cy - radH / 2, y1: cy + radH / 2 }, "ovanunder"); })
         .on("pointerleave", () => { bakgrund.attr("fill", "transparent"); tooltip.dolj(); });
     });
     legend([...hallandsGrupper.map(g => ({ namn: g.namn, farg: g.farg, form: g.form, bredd: 0 })),

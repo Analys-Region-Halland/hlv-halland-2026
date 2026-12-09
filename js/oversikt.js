@@ -31,6 +31,7 @@ const fmt = (v) => (v == null ? "–" : Number(v).toLocaleString("sv-SE"));
 
 // Tematiska linjeikoner per kapitel (24×24, stroke = currentColor).
 const IKONER = {
+  forutsattningar: '<path d="M12 3 3 7.5l9 4.5 9-4.5L12 3z"/><path d="M3 12l9 4.5 9-4.5"/><path d="M3 16.5 12 21l9-4.5"/>',
   halsa: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
   "psykisk-halsa": '<circle cx="12" cy="9.5" r="5.5"/><path d="M9.5 9.5h.01M14.5 9.5h.01"/><path d="M9.6 12.2c1.4 1.2 3.4 1.2 4.8 0"/><path d="M9 15.5v4.5M15 15.5v4.5"/>',
   tandhalsa: '<path d="M7 4c-2.2 0-3.5 1.8-3 4.5.4 2.3 1.4 3.5 1.8 6.5.3 2.4.7 5 2.2 5 1.6 0 1.4-4 2.5-5.5.4-.6 1.1-.6 1.5 0 1.1 1.5.9 5.5 2.5 5.5 1.5 0 1.9-2.6 2.2-5 .4-3 1.4-4.2 1.8-6.5.5-2.7-.8-4.5-3-4.5-1.8 0-2.6 1-5 1S8.8 4 7 4z"/>',

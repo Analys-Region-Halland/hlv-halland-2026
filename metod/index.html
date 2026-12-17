@@ -75,7 +75,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-7b89279ff1a6dce999919e0e67d4d9ec.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-49e739a644802d8dc5efd1fefc354154.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-fbef509563735d35a8c003675d22131a.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "sidebar",
   "copy-button": false,
@@ -477,10 +477,10 @@ Antal svarande per år
 </section>
 <section id="metod-nivaer" class="level2 kr-rapport-sektion">
 <h2 class="anchored" data-anchor-id="metod-nivaer">Så är varje indikator uppbyggd</h2>
-<p>Alla indikatorer redovisas på samma sätt och i samma ordning, så att läsaren alltid vet var ett svar finns. I enkätkapitlen står indikatorerna i avsnittet <em>Data och resultat</em>, ordnade under kapitlets delrubriker, och kapitlet avslutas med en samlad <em>Analys och slutsatser</em>.</p>
+<p>Alla indikatorer redovisas på samma sätt och i samma ordning, så att läsaren alltid vet var ett svar finns.</p>
 <ol type="1">
-<li><p><strong>Rubrik, frågor och analys.</strong> En utfällbar rad under rubriken visar vilka frågor indikatorn bygger på och hur svaren räknas. Därefter följer en analys av resultaten, från länet över tid och jämfört med riket till grupperna, kommunerna och områdena. Analysen beskriver bara skillnader som är statistiskt säkerställda, och där en skillnad inte har testats säger texten det.</p></li>
-<li><p><strong>En avdelning per nivå</strong>, numrerade 1–7:</p>
+<li><p><strong>Rubrik, frågor och nivå.</strong> En ruta visar vilka frågor indikatorn bygger på och hur svaren räknas. Därefter kommer en mening om nivån i länet det senaste året, med 95 procents konfidensintervall.</p></li>
+<li><p><strong>En avdelning per nivå</strong>, numrerade 1–6:</p>
 <ol type="1">
 <li><em>Länet över tid och jämfört med riket.</em> Hur har andelen förändrats, och skiljer sig Halland från riket?</li>
 <li><em>Kvinnor och män.</em> Skiljer sig kvinnor och män från varandra?</li>
@@ -491,11 +491,11 @@ Antal svarande per år
 <li><em>Områden i länet (RegSO).</em> Skiljer sig något område från länet som helhet? Bara 2026.</li>
 </ol>
 <p>För nivå 1–5 redovisas också hur det har förändrats: för varje grupp och kommun sedan föregående mätning och sedan första mätningen.</p>
-<p>Varje avdelning har samma uppbyggnad: en rubrik med den fråga nivån besvarar, ett diagram och under det den stängda raden <em>Statistiska tester</em> med tabellerna <em>Statistiskt säkerställt?</em>, <em>Skillnader mellan grupperna</em> och <em>Alla tester i detalj</em>. Det finns ingen referensgrupp. Varje grupp jämförs med länet som helhet, och alla grupper jämförs med varandra. På så sätt går det att säga både att en grupp ligger under snittet och att en grupp skiljer sig från en annan. Kvinnor och män jämförs bara med varandra. Länet består till hälften av kvinnor, så en jämförelse mellan kvinnor och länet säger inget utöver skillnaden mellan kvinnor och män. Av samma skäl jämförs de som arbetar bara med de som inte arbetar.</p>
+<p>Varje avdelning har samma uppbyggnad: en kort text, tabellen <em>Statistiskt säkerställt?</em>, tabellen <em>Skillnader mellan grupperna</em>, ett diagram och den utfällbara tabellen <em>Alla tester i detalj</em>. Det finns ingen referensgrupp. Varje grupp jämförs med länet som helhet, och alla grupper jämförs med varandra. På så sätt går det att säga både att en grupp ligger under snittet och att en grupp skiljer sig från en annan. Kvinnor och män jämförs bara med varandra. Länet består till hälften av kvinnor, så en jämförelse mellan kvinnor och länet säger inget utöver skillnaden mellan kvinnor och män. Av samma skäl jämförs de som arbetar bara med de som inte arbetar.</p>
 <ul>
-<li><strong>Statistiskt säkerställt?</strong> står först i raden <em>Statistiska tester</em>. Den har en rad per grupp och en kolumn per jämförelse det senaste året: förändringen sedan föregående och första mätningen och skillnaden mot hela länet. För utbildningsnivå är jämförelsen alla 25–84 år, med samma åldersstandardisering, och för länet är jämförelsen riket. För kön står skillnaden mot det andra könet på varje rad: kvinnor jämfört med män och män jämfört med kvinnor. På samma sätt för arbete. En grön siffra med grön bock ✓ är statistiskt säkerställd. En grå siffra är inte statistiskt säkerställd. Ett streck betyder att jämförelsen inte har testats, till exempel för att gruppen har för få svarande, frågan har ändrats eller andelen i gruppen är 0 eller 100 procent. Skillnaderna står i procentenheter, eller i poäng för medelvärden. För områdena (RegSO) visas de områden som skiljer sig från länet, och alla testade områden går att fälla ut.</li>
+<li><strong>Statistiskt säkerställt?</strong> står före diagrammet. Den har en rad per grupp och en kolumn per jämförelse det senaste året: förändringen sedan föregående och första mätningen och skillnaden mot hela länet. För utbildningsnivå är jämförelsen alla 25–84 år, med samma åldersstandardisering, och för länet är jämförelsen riket. För kön står skillnaden mot det andra könet på varje rad: kvinnor jämfört med män och män jämfört med kvinnor. På samma sätt för arbete. En grön siffra med grön bock ✓ är statistiskt säkerställd. En grå siffra är inte statistiskt säkerställd. Ett streck betyder att jämförelsen inte har testats, till exempel för att gruppen har för få svarande eller frågan har ändrats. Skillnaderna står i procentenheter, eller i poäng för medelvärden. För områdena (RegSO) visas de områden som skiljer sig från länet, och alla testade områden går att fälla ut.</li>
 <li><strong>Skillnader mellan grupperna</strong> står direkt under, för nivåer med fler än två grupper. Den jämför alla grupper parvis, åt båda hållen: varje åldersgrupp med varje annan, varje utbildningsnivå med varje annan och varje kommun med varje annan. Siffran är gruppen i raden minus gruppen i kolumnen. Ett positivt värde betyder att gruppen i raden har en högre andel.</li>
-<li><strong>Alla tester i detalj</strong> står sist i raden. Den visar varje test för nivån, alla år, med värdena, skillnaden med 95 procents konfidensintervall, p-värdet och om skillnaden är säkerställd.</li>
+<li><strong>Alla tester i detalj</strong> står under diagrammet. Den visar varje test för nivån, alla år, med värdena, skillnaden med 95 procents konfidensintervall, p-värdet och om skillnaden är säkerställd.</li>
 </ul></li>
 <li><p><strong>Utforska själv.</strong> Längst ner finns det fullständiga verktyget med svarsfördelningar och egen jämförelse, där man kan kombinera område, kön och ålder fritt.</p></li>
 </ol>
@@ -546,7 +546,7 @@ Verktygstipset
 <li>förändringen sedan föregående år med jämförbara uppgifter</li>
 <li>antalet svarande.</li>
 </ul>
-<p>Verktygstipset visar skillnaderna men prövar dem inte. Om en skillnad är statistiskt säkerställd står i tabellerna <em>Statistiskt säkerställt?</em> och <em>Alla tester i detalj</em> i raden <em>Statistiska tester</em> under diagrammet. Båda läser samma testresultat, så de kan aldrig säga emot varandra, och analystexterna är skrivna utifrån samma tester. I svarsfördelningarna visar verktygstipset hela fördelningen för stapeln och samma svarsalternativ i riket.</p>
+<p>Verktygstipset visar skillnaderna men prövar dem inte. Om en skillnad är statistiskt säkerställd står i texten, i tabellen <em>Statistiskt säkerställt?</em> före diagrammet och i <em>Alla tester i detalj</em> under det. Alla tre läser samma testresultat, så de kan aldrig säga emot varandra. I svarsfördelningarna visar verktygstipset hela fördelningen för stapeln och samma svarsalternativ i riket.</p>
 <p>Svarsfördelningarna har samma val. För varje grupp, till exempel 16–29 år, visas först Halland och sedan riket för varje vald serie.</p>
 <h3 class="kr-rapport-underrubrik anchored" id="metod-diagram-egen">
 Egen jämförelse
@@ -780,21 +780,19 @@ Många jämförelser
 <h3 class="kr-rapport-underrubrik anchored" id="metod-osakerhet-ejtest">
 När vi inte testar
 </h3>
-<p>En jämförelse testas inte i fyra fall:</p>
+<p>En jämförelse testas inte i tre fall:</p>
 <ul>
 <li><strong>För få svarande.</strong> Någon av grupperna har färre än 100 svarande, eller färre än 5 svarande har eller saknar egenskapen. Jämförelsen står ändå kvar i tabellen med slutsatsen <em>Underlaget är för litet för att redovisa</em>.</li>
-<li><strong>Andelen är 0 eller 100 procent.</strong> Om ingen eller alla svarande i en grupp har egenskapen blir gruppens medelfel noll, och testet bygger då bara på osäkerheten i den andra gruppen. En sådan skillnad blir nästan alltid säkerställd, även när gruppen har få svarande och andelen i den andra gruppen är liten. Jämförelsen testas därför inte, men värdena står kvar i <em>Alla tester i detalj</em>. Det gäller framför allt områden med få svarande och ovanliga egenskaper.</li>
-<li><strong>Frågan har ändrats.</strong> Förändring testas inte mellan år då frågan eller svarsalternativen har ändrats på ett sätt som påverkar jämförbarheten, se <a href="#metod-jamforbarhet">Jämförbarhet över tid</a>.</li>
-<li><strong>Bara ett år.</strong> Frågor som är nya 2026, och områdena (RegSO), har inga jämförelser över tid.</li>
+<li><strong>Frågan har ändrats.</strong> Förändring testas inte mellan år då frågan eller svarsalternativen har ändrats på ett sätt som påverkar jämförbarheten, se <a href="#metod-jamforbarhet">Jämförbarhet över tid</a>.- <strong>Bara ett år.</strong> Frågor som är nya 2026, och områdena (RegSO), har inga jämförelser över tid.</li>
 </ul>
 <h3 class="kr-rapport-underrubrik anchored" id="metod-osakerhet-kontroll">
 Så vet vi att beräkningarna stämmer
 </h3>
 <ul>
-<li><strong>En enda källa.</strong> Alla tester görs i ett steg av beräkningarna (<code>steg/12_signifikans.R</code>) och sparas i en fil. Tabellerna <em>Statistiskt säkerställt?</em> och <em>Alla tester i detalj</em> och färgerna i områdesdiagrammet läser alla samma fil, med samma formuleringar. Ingen annan del av rapporten gör egna tester, så de kan inte säga emot varandra. Analystexterna är skrivna utifrån samma fil, och varje skillnad som de beskriver som säkerställd har kontrollerats mot den.</li>
+<li><strong>En enda källa.</strong> Alla tester görs i ett steg av beräkningarna (<code>steg/12_signifikans.R</code>) och sparas i en fil. Texterna, tabellerna <em>Statistiskt säkerställt?</em> och <em>Alla tester i detalj</em> och färgerna i områdesdiagrammet läser alla samma fil, med samma formuleringar. Ingen annan del av rapporten gör egna tester, så de kan inte säga emot varandra.</li>
 <li><strong>Samma siffror som i diagrammen.</strong> Testerna använder samma beräkning som rapportens skattningar. Värdena i testerna är alltså exakt de som syns i diagrammen och tabellerna.</li>
 <li><strong>Etablerade metoder.</strong> Skattningar och medelfel räknas med R-paketet survey (Lumley 2024), och vikterna kommer från SCB.</li>
-<li><strong>Automatiska kontroller varje gång rapporten byggs.</strong> Innan några resultat tas fram körs beräkningarna på ett påhittat testurval, och svaren jämförs med handräkningar och med survey-paketets egna funktioner. Kontrollerna gäller bland annat att skillnaden och dess medelfel blir rätt, att p-värdet är tvåsidigt, att den standardiserade andelen stämmer med en handräkning, att justeringen för många jämförelser görs inom rätt grupp, att tidsseriebrott respekteras och att små grupper och grupper där andelen är 0 eller 100 procent aldrig testas. Om en kontroll inte går igenom stoppas körningen.</li>
+<li><strong>Automatiska kontroller varje gång rapporten byggs.</strong> Innan några resultat tas fram körs beräkningarna på ett påhittat testurval, och svaren jämförs med handräkningar och med survey-paketets egna funktioner. Kontrollerna gäller bland annat att skillnaden och dess medelfel blir rätt, att p-värdet är tvåsidigt, att den standardiserade andelen stämmer med en handräkning, att justeringen för många jämförelser görs inom rätt grupp, att tidsseriebrott respekteras och att små grupper aldrig testas. Om en kontroll inte går igenom stoppas körningen.</li>
 </ul>
 <h3 class="kr-rapport-underrubrik anchored" id="metod-osakerhet-fragor">
 Vanliga frågor
@@ -945,7 +943,7 @@ Skillnader mot Folkhälsomyndighetens redovisning
 <h3 class="kr-rapport-underrubrik anchored" id="metod-jamforbarhet-fragor">
 Frågor som har ändrats
 </h3>
-<p>Enkäten revideras mellan omgångarna. Av de frågor som ställdes 2026 fanns en del med redan 2014, medan andra är nya eller har ändrats. En indikator redovisas därför bara för de år då frågan och definitionen är jämförbara. När en fråga ändrats på ett sätt som kan påverka resultatet utan att serien behöver brytas, markeras det med en streckad linje i diagrammet och en kommentar i beskrivningen av indikatorn. Kända förändringar som påverkar rapportens indikatorer:</p>
+<p>Enkäten revideras mellan omgångarna. Av de frågor som ställdes 2026 fanns en del med redan 2014, medan andra är nya eller har ändrats. En indikator redovisas därför bara för de år då frågan och definitionen är jämförbara. När en fråga ändrats på ett sätt som kan påverka resultatet utan att serien behöver brytas, markeras det med en streckad linje i diagrammet och en kommentar i texten. Kända förändringar som påverkar rapportens indikatorer:</p>
 <ul>
 <li><strong>Enkäten gjordes om 2016.</strong> Den nationella enkäten kortades då från omkring 90 till omkring 60 frågor och började genomföras vartannat år. Flera frågor som behölls oförändrade, bland annat om värk, ängslan, sömnbesvär, allergi och om att avstå från att gå ut ensam, fick tydliga nivåskift i riket mellan 2015 och 2016 utan att Folkhälsomyndigheten bedömt det som tidsseriebrott. Det kan vara en effekt av att frågornas sammanhang ändrades. För dessa indikatorer markeras jämförelsen med 2014 med en streckad linje, och förändringar mellan 2014 och 2018 bör tolkas med försiktighet.</li>
 <li><strong>Psykiskt välbefinnande och psykisk påfrestning.</strong> Nedsatt psykiskt välbefinnande mättes 2004–2015 med General Health Questionnaire (GHQ-12) och 2016–2018 med en kortversion med fem frågor (GHQ-5). De två versionerna är inte helt jämförbara, och GHQ redovisas inte i rapporten. Sedan 2018 mäts psykiskt välbefinnande med SWEMWBS och sedan 2020 psykisk påfrestning med Kessler-6. Kessler-6 går inte att jämföra med GHQ.</li>
@@ -4790,7 +4788,7 @@ Partiellt bortfall per fråga
 </section>
 </div>
 <div class="cell">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code hidden" id="cb2" data-startfrom="669" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 668;"><span id="cb2-669"><a href="#cb2-669" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> { byggToc } <span class="im">from</span> <span class="st">"../js/toc.js"</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code hidden" id="cb2" data-startfrom="667" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 666;"><span id="cb2-667"><a href="#cb2-667" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> { byggToc } <span class="im">from</span> <span class="st">"../js/toc.js"</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-display">
 <div id="ojs-cell-2" data-nodetype="declaration">
 
@@ -4798,7 +4796,7 @@ Partiellt bortfall per fråga
 </div>
 </div>
 <div class="cell hidden">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code hidden" id="cb3" data-startfrom="675" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 674;"><span id="cb3-675"><a href="#cb3-675" aria-hidden="true" tabindex="-1"></a><span class="fu">byggToc</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code hidden" id="cb3" data-startfrom="673" data-source-offset="0"><pre class="sourceCode js code-with-copy"><code class="sourceCode javascript" style="counter-reset: source-line 672;"><span id="cb3-673"><a href="#cb3-673" aria-hidden="true" tabindex="-1"></a><span class="fu">byggToc</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-display hidden">
 <div id="ojs-cell-3" data-nodetype="expression">
 

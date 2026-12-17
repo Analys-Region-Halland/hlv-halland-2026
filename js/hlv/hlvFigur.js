@@ -30,6 +30,12 @@
 // och nämner osäkra skattningar (data.osaker_n) i verktygstipset. Tabellvyn,
 // CSV och SVG-export fungerar i båda lägena. Geofilerna hämtas först när en
 // karta visas, en gång per sida (laddaKartgeo).
+// Alla från 16 år (även 85+): diagrammen som visar totalen (nivåerna lan, kon och
+// kommun, kommunkartan och Utforska själv utom Dela upp: Ålder) har valet
+// "Ålder: 16–84 år | 16–85+ år". 16–85+ år är en egen vy som bara visar 2022 och 2026,
+// eftersom 85 år och äldre inte ingick tidigare. Den läser grupptyperna
+// "Totalt 16+" och "Kön 16+" (steg 11 och 13) och gäller bara den egna figuren.
+// Testerna avser 16–84 år, så vyn visar inga bockar och säger att den är otestad.
 // Diagrammen påstår aldrig själva att en skillnad är säkerställd. Det gör
 // bara testtabellen ovanför diagrammet och, för RegSO, färgerna, som båda läser
 // resultatet av steg 12.
@@ -348,8 +354,9 @@ export function hlvFigur(data, niva = "utforska") {
   const harRiketFo = fo.some(d => d.geo === "Riket" && !d.u && d.v != null);
 
   // Grupptyp och grupp för ett kön (Totalt/Kvinnor/Män) och en åldersgrupp (eller null = 16–84)
-  const gtg = (k, a) => a == null
-    ? (k === "Totalt" ? { gt: "Totalt", g: "Totalt" } : { gt: "Kön", g: k })
+  // eller "16+" = alla från 16 år
+  const gtg = (k, a) => a == null || a === "16+"
+    ? (k === "Totalt" ? { gt: a ? "Totalt 16+" : "Totalt", g: "Totalt" } : { gt: a ? "Kön 16+" : "Kön", g: k })
     : (k === "Totalt" ? { gt: "Ålder", g: a } : { gt: "Kön och ålder", g: `${k} ${a}` });
 
   // ── Flikar och tillstånd ──
@@ -377,6 +384,7 @@ export function hlvFigur(data, niva = "utforska") {
     serier: { Totalt: true, Kvinnor: true, "Män": true },
     riket: harRiket ? "egen" : "av",                 // egen | samma | av
     skala: globalSkala,
+    med85: false,                                    // alla från 16 år (egen vy)
     fraga: 0,
     bygg: { geo: "Halland", kon: "Totalt", alder: "alla" },
     // Karta eller diagram (nivåerna regso och kommun). Gäller bara den här
@@ -385,6 +393,23 @@ export function hlvFigur(data, niva = "utforska") {
   };
   const harKarta = nivaLage && (niva === "regso" ? sk.some(d => d.gt === "RegSO") : niva === "kommun" && kommuner.length > 0);
   let tabell = { rubriker: [], rader: [] }, tabellSynlig = false;
+
+  // ── Alla från 16 år (valet 16–85+ år) ──
+  const ar85 = data.ar.filter(a => synlig(rad(a, "Halland", "Totalt 16+", "Totalt")));
+  const fo85 = fo.some(d => d.gt === "Totalt 16+" && d.geo === "Halland" && !d.u && d.v != null);
+  // Går valet att göra i den här vyn? Åldersgrupperna har redan 85+ som egen grupp.
+  const kan85 = () => nivaLage ? ["lan", "kon", "kommun"].includes(niva) && ar85.length > 0
+    : st.dela !== "alder" && (st.vy === "tid" ? ar85.length > 0 : st.vy === "fordelning" && fo85 && (!tidsTyp || ar85.length > 0));
+  const med85 = () => st.med85 && kan85();
+  const basAlder = () => med85() ? "16+" : null;      // till gtg()
+  const alderText = () => med85() ? "16 år och äldre" : "16–84 år";
+  const visAr = () => med85() ? ar85 : data.ar;       // åren i tidsdiagrammen
+  const rubrik85 = (t) => med85() ? `${t}, 16 år och äldre` : t;
+  const VY85 = () => !med85() ? "" : ettAr ? " Även personer 85 år och äldre."
+    : ` Även personer 85 år och äldre. De ingår i undersökningen från ${ar85[0] || 2022}, så bara ${ar85.join(" och ")} kan visas.`;
+  const FOT85 = () => med85() ? "Analysen och de statistiska testerna på sidan gäller 16–84 år." : null;
+  const alderVal = (g) => segment(g, { options: ["16–84 år", "16–85+ år"], activeIndex: st.med85 ? 1 : 0,
+    onSelect: (i) => { if (st.med85 !== (i === 1)) { st.med85 = i === 1; rita(); } } });
   let byggEl = null, diagramEl = null;
 
   // Skalan gäller inte kartan: rita inte om (och tappa inte zoomen) i kartläget
@@ -413,6 +438,7 @@ export function hlvFigur(data, niva = "utforska") {
     const aktivDela = delningar.findIndex(d => d.key === st.dela);
     segment(grupp("Dela upp"), { options: delningar.map(d => d.label), activeIndex: aktivDela < 0 ? 0 : aktivDela,
       onSelect: (i) => { st.dela = delningar[i].key; rita(); } });
+    if (kan85()) alderVal(grupp("Ålder"));
     serieKnappar(grupp("Serier"));
     const harR = st.vy === "tid" ? harRiket : harRiketFo;
     if (harR) {
@@ -475,8 +501,8 @@ export function hlvFigur(data, niva = "utforska") {
   // svg: d3-urval eller nod. matt: { width, height } som kan ändras efteråt
   // (kartan räknar sina mått först när den ritas); alt: egen aria-text
   function verktyg(svg, W, H, subtitle, caption, { matt = null, alt = null } = {}) {
-    const exportOpt = { title: data.rubrik, subtitle, caption, width: W, height: H, logo: LOGO,
-      altText: alt || `${data.rubrik}. ${subtitle}`, info: infoHtml() };
+    const exportOpt = { title: rubrik85(data.rubrik), subtitle, caption, width: W, height: H, logo: LOGO,
+      altText: alt || `${rubrik85(data.rubrik)}. ${subtitle}`, info: infoHtml() };
     if (matt) ["width", "height"].forEach(k => Object.defineProperty(exportOpt, k, { get: () => matt[k], enumerable: true }));
     addExportButton(ram.container, svg && svg.node ? svg.node() : svg, exportOpt);
     const knappar = ram.tools.select(".graf-tools-knappar");
@@ -495,7 +521,7 @@ export function hlvFigur(data, niva = "utforska") {
     const txt = [tabell.rubriker, ...tabell.rader].map(r => r.map(esc).join(";")).join("\r\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob(["﻿" + txt], { type: "text/csv;charset=utf-8" }));
-    a.download = `${data.id}.csv`;
+    a.download = `${data.id}${med85() ? "_16_ar_och_aldre" : ""}.csv`;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
@@ -511,6 +537,8 @@ export function hlvFigur(data, niva = "utforska") {
     ram.controlsLeft.selectAll("*").remove();
     ram.controlsRight.selectAll("*").remove();
     ram.body.selectAll(".graf-meny").remove();
+    ram.setTitle(rubrik85(nivaLage ? `${data.rubrik}: ${NIVA_TITEL[niva]}` : data.rubrik));
+    ram.container.classed("hlv-med85", med85());
     if (nivaLage) {
       reglage.selectAll("*").remove();
       const grupp = (etikett) => {
@@ -524,6 +552,7 @@ export function hlvFigur(data, niva = "utforska") {
         segment(grupp("Visa"), { options: val.map(v => v === "karta" ? "Karta" : "Diagram"), activeIndex: val.indexOf(st.visning),
           onSelect: (i) => { if (st.visning !== val[i]) { st.visning = val[i]; rita(); } } });
       }
+      if (kan85()) alderVal(grupp("Ålder"));
       if (niva !== "regso" && !kartlage) skalVal(grupp("Skala"));
       stangKarta();
       ram.svgWrap.selectAll("*").remove();
@@ -576,16 +605,16 @@ export function hlvFigur(data, niva = "utforska") {
     } else if (st.dela === "kommun") {
       // Kommunerna redovisas bara totalt (inte efter kön eller ålder), så
       // även länets panel visar bara totalt
-      const tot = (geo, namn) => ({ ...SERIE.Totalt, namn, kon: "Totalt", geo, ...gtg("Totalt", null) });
+      const tot = (geo, namn) => ({ ...SERIE.Totalt, namn, kon: "Totalt", geo, ...gtg("Totalt", basAlder()) });
       lista.push({ titel: "Halland", etikett: "Halland", geo: "Halland", serier: [tot("Halland", "Länet")] });
       if (egenPanel) lista.push({ titel: "Riket", etikett: "Riket", geo: "Riket", riketPanel: true, serier: [tot("Riket", "Riket")] });
-      const ut = utfallFor("kommun");
+      const ut = med85() ? {} : utfallFor("kommun");
       kommuner.forEach(k => lista.push({ titel: k, bock: !!(ut[k] && UTFALL[ut[k]].sak), etikett: k, geo: k, kommun: true, serier: [
-        { ...SERIE.Halland, namn: "Länet", kon: "Totalt", geo: "Halland", ...gtg("Totalt", null), ref: true },
+        { ...SERIE.Halland, namn: "Länet", kon: "Totalt", geo: "Halland", ...gtg("Totalt", basAlder()), ref: true },
         tot(k, "Kommunen")] }));
     } else {
-      lista.push({ titel: egenPanel ? "Halland" : null, etikett: "Halland", geo: "Halland", serier: serier("Halland", null) });
-      if (egenPanel) { lista.push({ titel: "Riket", etikett: "Riket", geo: "Riket", riketPanel: true, serier: serier("Riket", null) }); cols = 2; }
+      lista.push({ titel: egenPanel ? "Halland" : null, etikett: "Halland", geo: "Halland", serier: serier("Halland", basAlder()) });
+      if (egenPanel) { lista.push({ titel: "Riket", etikett: "Riket", geo: "Riket", riketPanel: true, serier: serier("Riket", basAlder()) }); cols = 2; }
     }
     if (tvilling) lista.forEach(p => {
       p.serier = [...p.serier, ...p.serier.filter(s => !s.ref).map(s => ({
@@ -610,15 +639,15 @@ export function hlvFigur(data, niva = "utforska") {
   }
   function undertitel(P, avkortad, dom, ar) {
     const matt = andel ? "Andel i procent" : "Medelvärde, poäng";
-    const alder = st.dela === "alder" ? "16–84 år och 85+" : "16–84 år";
+    const alder = st.dela === "alder" ? "16–84 år och 85+" : alderText();
     const panel = {
       ingen: P.egenPanel ? " Halland och riket i var sin panel." : "",
       alder: P.egenPanel ? " Varje åldersgrupp har två paneler: Halland till vänster, riket till höger." : " En panel per åldersgrupp.",
       kommun: ` En panel per kommun, norr till söder; den grå linjen är Halland.${P.egenPanel ? " Riket i egen panel." : ""}` +
-        (Object.keys(utfallFor("kommun")).length ? ` Grön bock vid namnet: kommunen skiljer sig statistiskt säkerställt från länet ${utfallAr("kommun")}.` : "")
+        (!med85() && Object.keys(utfallFor("kommun")).length ? ` Grön bock vid namnet: kommunen skiljer sig statistiskt säkerställt från länet ${utfallAr("kommun")}.` : "")
     }[st.dela];
     const riket = P.tvilling ? (ar ? " Ihåliga punkter: riket i samma grupp." : " Streckade linjer: riket i samma grupp.") : "";
-    return `${matt}, ${alder}${ar ? ", " + ar : ""}.${panel}${riket}` +
+    return `${matt}, ${alder}${ar ? ", " + ar : ""}.${VY85()}${panel}${riket}` +
       (avkortad ? ` ${ar ? "Axeln" : "Y-axeln"} börjar på ${fmtTal(dom[0])}${andel ? " %" : ""}.` : "");
   }
 
@@ -694,7 +723,7 @@ export function hlvFigur(data, niva = "utforska") {
     const kropp = rader.map(r => `<tr><td class="hlv-tt-namn"><span class="hlv-tt-prick${r.hal ? " hlv-tt-prick--hal" : ""}" style="--farg:${r.farg}"></span>${r.namn}</td>` +
       `${cell(r.a, fokus === kolA && visaB)}${visaB ? cell(r.b, fokus === kolB) : ""}${visaDiff ? diff(r.a, r.b) : ""}${visaF ? diff(r.nu, r.f) : ""}</tr>`).join("");
     const forklaring = [`Små siffror: 95 % konfidensintervall.`,
-      visaDiff || visaF ? `Skillnader i ${ENHET_DIFF}. Om de är statistiskt säkerställda står i tabellen ovanför diagrammet.` : null,
+      visaDiff || visaF ? `Skillnader i ${ENHET_DIFF}. ${med85() ? "De är inte testade för 16 år och äldre." : "Om de är statistiskt säkerställda står under Statistiska tester."}` : null,
       fot || null].filter(Boolean).join(" ");
     return `<div class="hlv-tt"><div class="hlv-tt-rubrik"><span class="hlv-tt-ar">${rubrik}</span><span class="hlv-tt-under">${under}</span></div>` +
       `<table class="hlv-tt-tabell"><thead><tr>${huvud}</tr></thead><tbody>${kropp}</tbody></table>` +
@@ -707,7 +736,7 @@ export function hlvFigur(data, niva = "utforska") {
     const geoA = p.kommun ? p.geo : "Halland";
     const geoB = p.kommun ? "Halland" : (harRiket ? "Riket" : null);
     const geoF = p.geo;                                   // förändringen gäller panelens område
-    const a = p.alder || null;
+    const a = p.alder || basAlder();
     const valda = st.dela === "kommun" ? ["Totalt"] : KON.filter(k => st.serier[k]);
     const t0 = gtg(valda[0], a);
     const fore = foregaende(ar, geoF, t0.gt, t0.g);
@@ -716,7 +745,7 @@ export function hlvFigur(data, niva = "utforska") {
       return { namn: k, farg: SERIE[k].farg, a: rad(ar, geoA, t.gt, t.g), b: geoB ? rad(ar, geoB, t.gt, t.g) : null,
         nu: rad(ar, geoF, t.gt, t.g), f: fore ? rad(fore, geoF, t.gt, t.g) : null };
     });
-    const grupp = a ? `${a} år` : "16–84 år";
+    const grupp = p.alder ? `${a} år` : alderText();
     const n = [antalText(rader[0].a, geoA), geoB ? antalText(rader[0].b, geoB === "Riket" ? "riket" : geoB) : null].filter(Boolean);
     return tipHtml({ rubrik: String(ar), under: p.kommun ? `${p.geo}, ${grupp}` : grupp, kolA: geoA, kolB: geoB,
       diffRubrik: geoB ? "Skillnad" : null,
@@ -775,7 +804,7 @@ export function hlvFigur(data, niva = "utforska") {
   // ===========================================================================
   // tip: egen funktion (panel, år) -> html för verktygstipset (nivådiagrammen)
   function ritaTid({ P = paneler(), mal = ram.svgWrap, W = ritW(), sub = null, egen = false, tip = null } = {}) {
-    const pan = P.lista;
+    const pan = P.lista, aren = visAr();
     const smal = W < 600;
     const ensam = pan.length === 1;
     const gs = P.grupp || 1;
@@ -818,15 +847,16 @@ export function hlvFigur(data, niva = "utforska") {
 
     // Alla synliga värden (för den delade skalan)
     const varden = [];
-    pan.forEach(p => p.serier.forEach(s => data.ar.forEach(a => { const d = rad(a, s.geo, s.gt, s.g); if (synlig(d)) varden.push(d.v); })));
+    pan.forEach(p => p.serier.forEach(s => aren.forEach(a => { const d = rad(a, s.geo, s.gt, s.g); if (synlig(d)) varden.push(d.v); })));
     const { dom, avkortad } = yDomän(varden);
-    const x = d3.scaleLinear().domain([2013, 2027]).range([0, pw]);
+    const axelAr = med85() ? aren : XAR;
+    const x = d3.scaleLinear().domain([axelAr[0] - 1, axelAr[axelAr.length - 1] + 1]).range([0, pw]);
     const y = d3.scaleLinear().domain(dom).range([ph, 0]);
     const yt = y.ticks(ph >= 220 ? 5 : 4);
 
     const svg = mal.append("svg").attr("class", "graf-svg").attr("viewBox", `0 0 ${W} ${H}`).attr("preserveAspectRatio", "xMidYMid meet");
     const brott = data.brott_ar;
-    const harBrott = brott && data.ar.some(a => a < brott);
+    const harBrott = brott && aren.some(a => a < brott);
     const pos = (i) => ({ c: i % cols, r: Math.floor(i / cols) });
 
     // Kolumnrubriker i rutnätet (Halland | Riket), inga versaler (grafiska manualen)
@@ -866,7 +896,7 @@ export function hlvFigur(data, niva = "utforska") {
       }
       g.append("line").attr("x1", 0).attr("x2", pw).attr("y1", ph).attr("y2", ph).attr("stroke", AXEL.linje).attr("shape-rendering", "crispEdges");
       const kortAr = pw < 170;
-      XAR.forEach(a => {
+      axelAr.forEach(a => {
         g.append("line").attr("x1", x(a)).attr("x2", x(a)).attr("y1", ph).attr("y2", ph + 5).attr("stroke", AXEL.linje);
         if (arEtikett(i)) g.append("text").attr("x", x(a)).attr("y", ph + (ensam ? 20 : 17)).attr("text-anchor", "middle").attr("font-family", TYP.ui)
           .attr("font-size", kortAr ? 10.5 : axelText).attr("fill", data.ar.includes(a) ? AXEL.text : FARG.mjuk)
@@ -879,7 +909,7 @@ export function hlvFigur(data, niva = "utforska") {
       // Ritordning: referens, riket, kön, totalt överst. Först alla linjer, sedan alla punkter.
       const lager = (q) => q.ref ? 0 : q.riket ? 1 : q.namn === "Totalt" ? 3 : 2;
       const ordning = [...p.serier].sort((a, b) => lager(a) - lager(b))
-        .map(s => ({ s, pts: data.ar.map(a => ({ ar: a, d: rad(a, s.geo, s.gt, s.g) })).filter(q => synlig(q.d)) }))
+        .map(s => ({ s, pts: aren.map(a => ({ ar: a, d: rad(a, s.geo, s.gt, s.g) })).filter(q => synlig(q.d)) }))
         .filter(o => o.pts.length);
       ordning.forEach(({ s, pts }) => segmentera(pts).forEach(del => {
         if (del.length > 1) g.append("path").datum(del).attr("fill", "none").attr("stroke", s.farg).attr("stroke-width", s.bredd)
@@ -919,7 +949,7 @@ export function hlvFigur(data, niva = "utforska") {
       const fokus = g.append("g").attr("pointer-events", "none");
       const visa = (event) => {
         const [mx] = d3.pointer(event);
-        const ar = data.ar.reduce((b, a) => Math.abs(x(a) - mx) < Math.abs(x(b) - mx) ? a : b, data.ar[0]);
+        const ar = aren.reduce((b, a) => Math.abs(x(a) - mx) < Math.abs(x(b) - mx) ? a : b, aren[0]);
         hair.style("display", null).attr("x1", x(ar)).attr("x2", x(ar));
         fokus.selectAll("*").remove();
         [...p.serier].sort((a, b) => lager(a) - lager(b)).forEach(s => {
@@ -941,11 +971,12 @@ export function hlvFigur(data, niva = "utforska") {
     ram.setSubtitle(undertext);
     const fot = [KALLA,
       harBrott ? `Linjen bryts före ${brott}: ${data.brott_text}` : null,
-      data.ar[0] > 2014 ? `Indikatorn kan beräknas från ${data.ar[0]}.` : null,
-      pan.some(p => p.serier.some(s => s.geo === "Riket")) ? "Riket finns för 2022 och 2026." : null,
+      !med85() && data.ar[0] > 2014 ? `Indikatorn kan beräknas från ${data.ar[0]}.` : null,
+      !med85() && pan.some(p => p.serier.some(s => s.geo === "Riket")) ? "Riket finns för 2022 och 2026." : null,
+      FOT85(),
       syntetisk ? "OBS: SYNTETISK TESTDATA." : null].filter(Boolean).join(" ");
     ram.setCaption(fot);
-    sattTabell(TABELLHUVUD, tabellRader(pan, data.ar));
+    sattTabell(TABELLHUVUD, tabellRader(pan, aren));
     verktyg(svg, W, H, undertext, fot);
   }
 
@@ -1021,7 +1052,7 @@ export function hlvFigur(data, niva = "utforska") {
     if (!egen && !tip) legendSerier(P, true);
     const undertext = sub || undertitel(P, avkortad, dom, ar);
     ram.setSubtitle(undertext);
-    const fot = `${KALLA} Frågan ställdes första gången ${ar}, så jämförelse över tid saknas.${syntetisk ? " OBS: SYNTETISK TESTDATA." : ""}`;
+    const fot = `${KALLA} Frågan ställdes första gången ${ar}, så jämförelse över tid saknas.${med85() ? ` ${FOT85()}` : ""}${syntetisk ? " OBS: SYNTETISK TESTDATA." : ""}`;
     ram.setCaption(fot);
     sattTabell(TABELLHUVUD, tabellRader(pan, [ar]));
     verktyg(svg, W, H, undertext, fot);
@@ -1036,9 +1067,9 @@ export function hlvFigur(data, niva = "utforska") {
     const rader = serier.map(s => ({ namn: s.namn, farg: s.farg, hal: s.hal, a: rad(ar, s.geo, s.gt, s.g) }));
     const n = rader.filter(r => synlig(r.a) && r.a.n != null).map(r => `${r.namn} ${fmtTal(r.a.n)}`);
     return tipHtml({ rubrik: String(ar), under, kolA: "Värde", diffRubrik: null, rader,
-      fot: [n.length ? `Svarande: ${n.join(", ")}.` : null, "Vilka skillnader som är statistiskt säkerställda står i tabellen ovanför diagrammet."].filter(Boolean).join(" ") });
+      fot: [n.length ? `Svarande: ${n.join(", ")}.` : null, med85() ? "Skillnaderna är inte testade för 16 år och äldre." : "Vilka skillnader som är statistiskt säkerställda står under Statistiska tester."].filter(Boolean).join(" ") });
   }
-  const refSerie = (namn) => ({ ...SERIE.Halland, namn, geo: "Halland", gt: "Totalt", g: "Totalt", ref: true });
+  const refSerie = (namn) => ({ ...SERIE.Halland, namn, geo: "Halland", ...gtg("Totalt", basAlder()), ref: true });
   const gruppSerier = (gt, grupper, namn) => grupper.filter(g => finnsSerie("Halland", gt, g))
     .map(g => ({ farg: NIVA_FARG[g], bredd: 1.8, r: 3.1, form: "cirkel", namn: namn(g), geo: "Halland", gt, g }));
 
@@ -1048,17 +1079,17 @@ export function hlvFigur(data, niva = "utforska") {
       st.dela = "kommun"; st.serier = { Totalt: true, Kvinnor: false, "Män": false }; st.riket = "av";
       return ettAr ? ritaEttAr() : ritaTid();
     }
-    const tot = { ...SERIE.Totalt, namn: "Halland", geo: "Halland", gt: "Totalt", g: "Totalt" };
+    const tot = { ...SERIE.Totalt, namn: "Halland", geo: "Halland", ...gtg("Totalt", basAlder()) };
     let serier, sub, under;
     if (niva === "lan") {
       serier = [tot];
       if (harRiket) serier.push({ ...tot, ...RIKET_STIL, r: Math.max(2.5, tot.r - 0.3), geo: "Riket", riket: true, bas: tot, namn: "Riket" });
-      sub = `${MATT}, 16–84 år.${harRiket ? (ettAr ? " Ihålig punkt: riket." : " Streckad linje med ihåliga punkter: riket, som finns för 2022 och 2026.") : ""}`;
-      under = "16–84 år";
+      sub = `${MATT}, ${alderText()}.${VY85()}${harRiket ? (ettAr ? " Ihålig punkt: riket." : ` Streckad linje med ihåliga punkter: riket${med85() ? "" : ", som finns för 2022 och 2026"}.`) : ""}`;
+      under = alderText();
     } else if (niva === "kon") {
-      serier = [refSerie("Alla"), ...["Kvinnor", "Män"].map(k => ({ ...SERIE[k], namn: k, geo: "Halland", ...gtg(k, null) }))];
-      sub = `${MATT}, 16–84 år. Grå linje: alla.`;
-      under = "16–84 år";
+      serier = [refSerie("Alla"), ...["Kvinnor", "Män"].map(k => ({ ...SERIE[k], namn: k, geo: "Halland", ...gtg(k, basAlder()) }))];
+      sub = `${MATT}, ${alderText()}.${VY85()} Grå linje: alla.`;
+      under = alderText();
     } else if (niva === "alder") {
       serier = [refSerie("Alla 16–84 år"), ...gruppSerier("Ålder", ALDRAR, a => `${a} år`)];
       sub = ettAr ? `${MATT} per åldersgrupp. Grått streck: alla 16–84 år.`
@@ -1232,7 +1263,7 @@ export function hlvFigur(data, niva = "utforska") {
       if (tur !== kartTur) return;                 // figuren har bytt läge under tiden
       ram.svgWrap.selectAll(".hlv-karta-laddar").remove();
       const regso = niva === "regso";
-      const kv = hlvKartvarden(data, regso ? "regso" : "kommun");
+      const kv = hlvKartvarden(data, regso ? "regso" : "kommun", gtg("Totalt", basAlder()).gt);
       const ar = kv.ar;
       let sub, fot, minN = null;
       const osakerN = data.osaker_n ?? 100;
@@ -1246,21 +1277,22 @@ export function hlvFigur(data, niva = "utforska") {
           syntetisk ? "OBS: SYNTETISK TESTDATA." : null].filter(Boolean).join(" ");
         omradeTabell(u.grupper, u.osakerN);
       } else {
-        const ut = utfallFor("kommun", true);
-        sub = `${MATT}, 16–84 år, ${ar}. Grön bock: kommunen skiljer sig statistiskt säkerställt från länet ${ar}.`;
-        fot = [KALLA, syntetisk ? "OBS: SYNTETISK TESTDATA." : null].filter(Boolean).join(" ");
+        const ut = med85() ? {} : utfallFor("kommun", true), tot = gtg("Totalt", basAlder()).gt;
+        sub = med85() ? `${MATT}, ${alderText()}, ${ar}. Även personer 85 år och äldre.`
+          : `${MATT}, 16–84 år, ${ar}. Grön bock: kommunen skiljer sig statistiskt säkerställt från länet ${ar}.`;
+        fot = [KALLA, FOT85(), syntetisk ? "OBS: SYNTETISK TESTDATA." : null].filter(Boolean).join(" ");
         const tabRad = (namn, d, u) => [namn, synlig(d) ? fmtV(d.v) : "–", synlig(d) ? fmtV(d.l) : "", synlig(d) ? fmtV(d.h) : "",
           d && d.n != null ? d.n : "", u];
         sattTabell(["Kommun", "Värde", "95 % KI, nedre", "95 % KI, övre", "Antal svarande", "Jämfört med länet"],
-          [...kommuner.map(k => tabRad(k, rad(ar, k, "Totalt", "Totalt"), UTFALL[ut[k] || "ej"].text)),
-            tabRad("Halland (länet)", rad(ar, "Halland", "Totalt", "Totalt"), "")]);
+          [...kommuner.map(k => tabRad(k, rad(ar, k, tot, "Totalt"), UTFALL[ut[k] || "ej"].text)),
+            tabRad("Halland (länet)", rad(ar, "Halland", tot, "Totalt"), "")]);
       }
       aktivKarta = hlvKarta(null, {
         ram, typ: regso ? "omrade" : "kommun",
         geo: regso ? geo.regso : geo.kommuner, nyckel: regso ? "regsokod" : "kommunnamn",
         kommuner: regso ? geo.kommuner : null, orter: geo.orter,
         varden: kv.varden, lan: kv.lan, ar, enhet: data.enhet, kommunOrdning: kv.kommunOrdning,
-        minN, osakerN, titel: `${data.rubrik}: ${NIVA_TITEL[niva]}`, underrubrik: sub, kalla: fot,
+        minN, osakerN, titel: rubrik85(`${data.rubrik}: ${NIVA_TITEL[niva]}`), underrubrik: sub, kalla: fot,
         namnFranVarden: true,              // samma områdesnamn som i tabellen
         altExtra: "Alla värden finns i tabellen (knappen Visa tabell)."
       });
@@ -1282,7 +1314,7 @@ export function hlvFigur(data, niva = "utforska") {
   const avkoda = (nyckel) => {
     const [geo, kon, alder] = nyckel.split("|");
     const a = alder === "alla" ? null : alder;
-    const grupp = [kon === "Totalt" ? (a ? null : "totalt") : kon.toLowerCase(), a ? `${a} år` : null].filter(Boolean).join(" ");
+    const grupp = [kon === "Totalt" ? (a ? null : "totalt") : kon.toLowerCase(), a === "16+" ? "16 år och äldre" : a ? `${a} år` : null].filter(Boolean).join(" ");
     return { geo, kon, alder, ...gtg(kon, a), namn: `${geo}, ${grupp}`, kortNamn: `${geo === "Halland" || geo === "Riket" ? geo : geo.slice(0, 10)}, ${grupp}` };
   };
   const tillganglig = (nyckel) => { const d = avkoda(nyckel); return finnsSerie(d.geo, d.gt, d.g); };
@@ -1324,7 +1356,7 @@ export function hlvFigur(data, niva = "utforska") {
     // Område
     const f1 = b.append("div").attr("class", "hlv-bygg-falt");
     f1.append("label").attr("for", `${uid}-geo`).text("Område");
-    const geoSel = f1.append("select").attr("id", `${uid}-geo`).on("change", function () { st.bygg.geo = this.value; if (!["Halland", "Riket"].includes(this.value)) st.bygg.alder = "alla"; uppdateraBygg(); });
+    const geoSel = f1.append("select").attr("id", `${uid}-geo`).on("change", function () { st.bygg.geo = this.value; if (!["Halland", "Riket"].includes(this.value) && st.bygg.alder !== "16+") st.bygg.alder = "alla"; uppdateraBygg(); });
     geoSel.append("optgroup").attr("label", "Län och riket").selectAll("option").data(harRiket ? ["Halland", "Riket"] : ["Halland"]).join("option").attr("value", d => d).text(d => d);
     // Bara kommuner som har skattningar för indikatorn (norr till söder)
     if (kommuner.length) geoSel.append("optgroup").attr("label", "Kommuner, norr till söder").selectAll("option").data(kommuner).join("option").attr("value", d => d).text(d => d);
@@ -1338,7 +1370,7 @@ export function hlvFigur(data, niva = "utforska") {
     const f3 = b.append("div").attr("class", "hlv-bygg-falt");
     f3.append("label").attr("for", `${uid}-alder`).text("Ålder");
     const alderSel = f3.append("select").attr("id", `${uid}-alder`).on("change", function () { st.bygg.alder = this.value; uppdateraBygg(); });
-    alderSel.selectAll("option").data([{ v: "alla", t: "16–84 år (alla)" }, ...ALDRAR.map(a => ({ v: a, t: `${a} år` }))])
+    alderSel.selectAll("option").data([{ v: "alla", t: "16–84 år (alla)" }, ...(ar85.length ? [{ v: "16+", t: "16–85+ år (alla från 16 år)" }] : []), ...ALDRAR.map(a => ({ v: a, t: `${a} år` }))])
       .join("option").attr("value", d => d.v).text(d => d.t);
     const alderNot = f3.append("p").attr("class", "hlv-bygg-not");
     // Kandidaten: dra eller lägg till
@@ -1372,9 +1404,11 @@ export function hlvFigur(data, niva = "utforska") {
     geoSel.property("value", st.bygg.geo);
     konKnappar.forEach((k, i) => k.attr("aria-checked", KON[i] === st.bygg.kon ? "true" : "false").attr("aria-pressed", null)
       .property("disabled", kommun && KON[i] !== "Totalt"));
-    alderSel.property("disabled", kommun).property("value", kommun ? "alla" : st.bygg.alder);
-    alderNot.text(kommun ? "Kommunerna redovisas inte efter kön eller ålder." : "");
-    const nyckel = `${st.bygg.geo}|${st.bygg.kon}|${kommun ? "alla" : st.bygg.alder}`;
+    // Kommunerna har ingen uppdelning på ålder, bara 16–84 år och 16 år och äldre
+    if (kommun && st.bygg.alder !== "16+") st.bygg.alder = "alla";
+    alderSel.property("value", st.bygg.alder).selectAll("option").property("disabled", d => kommun && !["alla", "16+"].includes(d.v));
+    alderNot.text(kommun ? "Kommunerna redovisas inte efter kön eller åldersgrupp." : st.bygg.alder === "16+" && !ettAr ? "Finns bara för 2022 och 2026." : "");
+    const nyckel = `${st.bygg.geo}|${st.bygg.kon}|${st.bygg.alder}`;
     const d = avkoda(nyckel), ok = tillganglig(nyckel), redan = globalEgen.some(v => v.nyckel === nyckel);
     kand.selectAll("*").remove();
     kand.classed("hlv-bygg-kandidat--av", !ok || redan);
@@ -1449,7 +1483,7 @@ export function hlvFigur(data, niva = "utforska") {
 
     const valda = KON.filter(k => st.serier[k]);
     const medRiket = st.riket !== "av" && harRiketFo;
-    const sektioner = st.dela === "alder" ? ALDRAR.map(a => ({ titel: `${a} år`, a })) : [{ titel: "16–84 år", a: null }];
+    const sektioner = st.dela === "alder" ? ALDRAR.map(a => ({ titel: `${a} år`, a })) : [{ titel: alderText(), a: basAlder() }];
     const geos = ["Halland", ...(medRiket ? ["Riket"] : [])];
     const grupper = sektioner.flatMap(sec => valda.flatMap(k => geos.map(geo => ({
       sektion: sec.titel, kon: k, geo, riket: geo === "Riket", ...gtg(k, sec.a),
@@ -1525,19 +1559,19 @@ export function hlvFigur(data, niva = "utforska") {
         `<div class="hlv-tt-fot">${n ? `${fmtTal(n.n)} har besvarat frågan (${kolH === "Riket" ? "riket" : kolH}). ` : ""}${jmf.length ? `Skillnad i procentenheter. ` : ""}Andel av dem som besvarat frågan.</div></div>`;
     }
     legend(kat.map(k => ({ namn: k.etikett, farg: farg.get(k.kod), ruta: true })));
-    const sub = `${mening(kort(namnFraga(fr), 130))} Andel i procent av dem som besvarat frågan, per år.`;
+    const sub = `${mening(kort(namnFraga(fr), 130))} Andel i procent av dem som besvarat frågan, per år${med85() ? ", 16 år och äldre" : ""}.${VY85()}`;
     ram.setSubtitle(sub);
-    const fot = `${KALLA} Svarsalternativ med färre än 5 svarande visas inte. Svarsalternativens lydelse kan skilja sig något mellan åren, se frågebanken i metodkapitlet.${syntetisk ? " OBS: SYNTETISK TESTDATA." : ""}`;
+    const fot = `${KALLA} Svarsalternativ med färre än 5 svarande visas inte. Svarsalternativens lydelse kan skilja sig något mellan åren, se frågebanken i metodkapitlet.${med85() ? ` Andelarna är avrundade till hela procent och summerar därför inte alltid till 100. ${FOT85()}` : ""}${syntetisk ? " OBS: SYNTETISK TESTDATA." : ""}`;
     ram.setCaption(fot);
     sattTabell(["Grupp", "Serie", "År", "Svarsalternativ", "Andel, procent", "Antal svarande"],
-      grupper.flatMap(g => g.ar.flatMap(a => kat.map(kt => { const d = fd.find(dd => dd.geo === g.geo && dd.gt === g.gt && dd.g === g.g && dd.ar === a && dd.kod === kt.kod); return [g.sektion, g.titel, a, kt.etikett, d && !d.u ? fmtTal(d.v, 1) : "–", d ? d.n : ""]; }))));
+      grupper.flatMap(g => g.ar.flatMap(a => kat.map(kt => { const d = fd.find(dd => dd.geo === g.geo && dd.gt === g.gt && dd.g === g.g && dd.ar === a && dd.kod === kt.kod); return [g.sektion, g.titel, a, kt.etikett, d && !d.u ? fmtTal(d.v, med85() ? 0 : 1) : "–", d ? d.n : ""]; }))));
     verktyg(svg, W, H, sub, fot);
   }
 
   function ritaFlerval(fr, fd, rubrik) {
     const ar = d3.max(fd, d => d.ar);
     const alt = [...new Map(fd.filter(d => d.ar === ar).map(d => [d.kod, d.etikett || d.kod])).entries()];
-    const hallandsGrupper = KON.filter(k => st.serier[k]).map(k => ({ namn: k, ...gtg(k, null), ...SERIE[k], geo: "Halland" }));
+    const hallandsGrupper = KON.filter(k => st.serier[k]).map(k => ({ namn: k, ...gtg(k, basAlder()), ...SERIE[k], geo: "Halland" }));
     const medRiket = st.riket !== "av" && fd.some(d => d.geo === "Riket" && d.ar === ar && !d.u);
     const grupper = [...hallandsGrupper, ...(medRiket ? hallandsGrupper.map(g => ({ ...g, geo: "Riket", hal: true, namn: `${g.namn}, riket` })) : [])];
     const hamta = (kod, gr) => fd.find(d => d.ar === ar && d.geo === gr.geo && d.gt === gr.gt && d.g === gr.g && d.kod === kod);
@@ -1575,11 +1609,11 @@ export function hlvFigur(data, niva = "utforska") {
     });
     legend([...hallandsGrupper.map(g => ({ namn: g.namn, farg: g.farg, form: g.form, bredd: 0 })),
       ...(medRiket ? [{ namn: "Riket (ihålig punkt)", farg: FARG.text, form: "cirkel", hal: true, bredd: 0 }] : [])]);
-    const sub = `${mening(kort(rubrik, 120))} Andel i procent av dem som besvarat frågan, flera alternativ kan anges, ${ar}.`;
+    const sub = `${mening(kort(rubrik, 120))} Andel i procent av dem som besvarat frågan, flera alternativ kan anges, ${ar}${med85() ? ", 16 år och äldre" : ""}.`;
     ram.setSubtitle(sub);
     const fot = `${KALLA} Frågan redovisas bara för ${ar}.${syntetisk ? " OBS: SYNTETISK TESTDATA." : ""}`;
     ram.setCaption(fot);
-    sattTabell(["Svarsalternativ", "Grupp", "År", "Andel, procent"], alt.flatMap(([kod, et]) => grupper.map(gr => { const d = hamta(kod, gr); return [et, gr.namn, ar, d && !d.u ? fmtTal(d.v, 1) : "–"]; })));
+    sattTabell(["Svarsalternativ", "Grupp", "År", "Andel, procent"], alt.flatMap(([kod, et]) => grupper.map(gr => { const d = hamta(kod, gr); return [et, gr.namn, ar, d && !d.u ? fmtTal(d.v, med85() ? 0 : 1) : "–"]; })));
     verktyg(svg, W, H, sub, fot);
   }
 

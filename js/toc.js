@@ -4,11 +4,21 @@
 //   KAPITEL › AVSNITT › INDIKATOR · NIVÅ (kapitlet i accentfärgen, resten nedtonat)
 // - en fast SIDOMENY till vänster (breda skärmar): hela rapportens kapitel,
 //   aktuellt kapitel som en ruta i accentfärgen och under den innehållsträdet
-//   avsnitt › indikator › nivå (byggTrad): bara det aktiva avsnittet visar sina
-//   indikatorer och bara den aktiva indikatorn sina nivåer; en ledlinje visar
-//   läget; länk till nästa/föregående kapitel
+//   i tre nivåer (byggTrad): bara det aktiva avsnittet visar sina underrubriker och
+//   bara den aktiva underrubriken sin tredje nivå; en ledlinje visar läget; länk till
+//   nästa/föregående kapitel
 // - på smala skärmar: samma träd i topbarens utfällbara meny och en segmenterad
 //   positions-bar (en ruta per avsnitt)
+//
+// Trädets tre nivåer beror på sektionen (steg/16_exportera.R, steg/09_forutsattningar.R):
+// - Data och resultat (.hlv-resultat, enkätkapitel med analystexter): sektion › avsnitt
+//   (h3.hlv-avsnitt) › indikator (h4 i .hlv-indikator). Länken går till indikatorns h4, och
+//   indikatorn är aktiv så länge läsraden är inne i behållaren .hlv-indikator. Nivåerna står
+//   inte i menyn. Brödsmulan: KAPITEL › Data och resultat › Avsnitt · Indikator.
+// - Halländska förutsättningar och enkätkapitel utan analystexter: avsnitt (h2-sektion) ›
+//   indikator (h3 i .hlv-indikator) › nivå (.hlv-niva med kortnamn i data-kort, och Utforska själv).
+// - Övriga sektioner (Sammanfattning, Bakgrund och teori, Analys och slutsatser, Källor): sina h3,
+//   utan tredje nivå.
 
 // - källhänvisningarna i löptexten, "(Folkhälsomyndigheten 2025)", blir numrerade och
 //   klickbara, och källförteckningen läggs i en utfällbar ram (js/lib/kallhanvisningar.js,
@@ -160,11 +170,12 @@ function figurLankar() {
   };
 }
 
-// ── Innehållsträdet: avsnitt › indikator › nivå ──
+// ── Innehållsträdet: avsnitt › underrubrik › tredje nivå ──
+// (underrubrik › tredje nivå = indikator › nivå, eller i Data och resultat avsnitt › indikator)
 // Byggs två gånger ur samma data: i sidomenyn (breda skärmar) och i topbarens utfällbara
 // meny (smala skärmar), så att båda visar samma sak. Utfällningen är progressiv: bara det
-// aktiva avsnittet visar sina indikatorer och bara den aktiva indikatorn sina nivåer
-// (.ar-oppen, CSS). Längs det aktiva avsnittets indikatorer löper en tunn ledlinje som
+// aktiva avsnittet visar sina underrubriker och bara den aktiva underrubriken sin tredje nivå
+// (.ar-oppen, CSS). Längs det aktiva avsnittets underrubriker löper en tunn ledlinje som
 // fylls i kapitlets färg ned till den punkt i menyn som motsvarar läsraden.
 // Raderna är vanliga ankarlänkar; den djupaste aktiva raden har aria-current.
 function byggTrad(data, klass) {
@@ -179,7 +190,7 @@ function byggTrad(data, klass) {
       const rad = h("li", { class: "kr-trad-ind" });
       const la = h("a", { class: "kr-trad-lank kr-trad-lank--ind", href: "#" + s.id }, s.titel);
       rad.appendChild(la);
-      const niv = s.nivaer.map((n) => {
+      const niv = s.under.map((n) => {
         const nl = h("a", { class: "kr-trad-lank kr-trad-lank--niva", href: "#" + n.id }, n.kort);
         return { li: h("li", { class: "kr-trad-niva" }, nl), a: nl };
       });
@@ -426,16 +437,33 @@ function kapitelPaSidan(rapport) {
   return { nr: m ? tva(+m[1]) : "", titel: rubrikText(h1, document.title || "") };
 }
 
-// Indikatorns nivåer ur steg 16:s markup: nivåavdelningarna (.hlv-niva med id och kortnamnet
-// i data-kort) och sist Utforska själv, i dokumentordning. Bara indikatorer i en behållare
-// (.hlv-indikator) har nivåer, och en ensam nivå visas inte i menyn.
+// Tredje nivån i trädet är en lista med { el, geo, id, kort }: el är länkens mål, geo det element
+// vars läge avgör när raden är aktiv, kort radens text.
+//
+// Indikatorns nivåer (Halländska förutsättningar och kapitel utan analystexter): nivåavdelningarna
+// (.hlv-niva med id och kortnamnet i data-kort) och sist Utforska själv, i dokumentordning. Bara
+// indikatorer i en behållare (.hlv-indikator) har nivåer, och en ensam nivå visas inte i menyn.
 function nivaerFor(h3) {
   const omslag = h3.closest(".hlv-indikator");
   if (!omslag || omslag.querySelector("h3") !== h3) return [];
   const n = [...omslag.querySelectorAll(".hlv-niva[id][data-kort], details.hlv-utforska[id][data-kort]")]
-    .map((el) => ({ el, id: el.id, kort: el.dataset.kort.trim() }))
+    .map((el) => ({ el, geo: el, id: el.id, kort: el.dataset.kort.trim() }))
     .filter((x) => x.kort);
   return n.length > 1 ? n : [];
+}
+
+// Avsnittets indikatorer i Data och resultat: behållarna (.hlv-indikator) mellan avsnittets h3
+// och nästa avsnitts h3. Länken går till indikatorns rubrik (h4), och raden är aktiv så länge
+// läsraden är inne i behållaren (geo), alltså tills läsaren har passerat hela indikatorn.
+function indikatorerFor(h3, nastaH3, behallare) {
+  const efter = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+  return behallare
+    .filter((b) => efter(h3, b) && (!nastaH3 || efter(b, nastaH3)))
+    .map((b) => {
+      const h4 = b.querySelector("h4.kr-rapport-underrubrik");
+      return h4 && h4.id ? { el: h4, geo: b, id: h4.id, kort: rubrikText(h4, h4.id), ind: true } : null;
+    })
+    .filter(Boolean);
 }
 
 export function byggToc() {
@@ -450,16 +478,23 @@ export function byggToc() {
   // ── Avsnittsdata (id + titel + underrubriker) ──
   // Ett avsnitt med klassen .kr-rapport-onumrerad (t.ex. källförteckningen)
   // räknas inte in i numreringen, varken i CSS-räknaren eller här.
+  // I Data och resultat (.hlv-resultat) är underrubrikerna avsnitten (h3.hlv-avsnitt) och
+  // tredje nivån deras indikatorer; annars är underrubrikerna sektionens h3 och tredje nivån
+  // indikatorns nivåer (bara när h3:an är en indikator i en .hlv-indikator).
   let lopnr = 0;
   const data = sektioner.map((sek, i) => {
     let id = sek.id;
     if (!id) { id = `sektion-${i + 1}`; sek.id = id; }
     const onumrerad = sek.classList.contains("kr-rapport-onumrerad");
     const titel = rubrikText(sek.querySelector("h2"), `Avsnitt ${i + 1}`);
-    const subs = [...sek.querySelectorAll("h3")].map((h3, j) => {
+    const resultat = sek.classList.contains("hlv-resultat");
+    const h3or = [...sek.querySelectorAll(resultat ? "h3.hlv-avsnitt" : "h3")];
+    const behallare = resultat ? [...sek.querySelectorAll(".hlv-indikator")] : [];
+    const subs = h3or.map((h3, j) => {
       let sid = h3.id;
       if (!sid) { sid = `${id}-h3-${j + 1}`; h3.id = sid; }
-      return { el: h3, id: sid, titel: rubrikText(h3, `Del ${j + 1}`), nivaer: nivaerFor(h3) };
+      const under = resultat ? indikatorerFor(h3, h3or[j + 1], behallare) : nivaerFor(h3);
+      return { el: h3, id: sid, titel: rubrikText(h3, `Del ${j + 1}`), under };
     });
     if (!onumrerad) lopnr += 1;
     return { sek, id, titel, nr: onumrerad ? "" : tva(lopnr), onumrerad, subs };
@@ -473,14 +508,16 @@ export function byggToc() {
   });
 
   // ── Meny (utfällbar innehållsförteckning i topbaren, smala skärmar) ──
-  // Samma träd som sidomenyn: avsnitt › indikator › nivå, utfällt där läsaren är.
+  // Samma träd som sidomenyn, utfällt där läsaren är.
   const menyTrad = byggTrad(data, "kr-trad--meny");
   tradKlick(menyTrad);
   const meny = h("nav", { class: "kr-rapport-meny", id: "kr-rapport-meny", "aria-label": "Innehåll i kapitlet" }, menyTrad.el);
 
   // ── Toppbar (övre raden) ──
-  // Brödsmulan: KAPITEL › AVSNITT › INDIKATOR · NIVÅ. Kapitlet står alltid först (i
-  // accentfärgen), resten nedtonat; nivån bara när läsaren är inne i en nivåavdelning.
+  // Brödsmulan: KAPITEL › AVSNITT › INDIKATOR · NIVÅ, i Data och resultat
+  // KAPITEL › Data och resultat › AVSNITT · INDIKATOR. Kapitlet står alltid först (i
+  // accentfärgen), resten nedtonat; sista ledet bara när läsaren är inne i en nivåavdelning
+  // (eller en indikator).
   // Kapitlets nummer och titel läses ur sidan (överraden "04 · Levnadsvanor" och h1)
   // och stäms av mot kapitel.json när den har hämtats.
   const kap = kapitelPaSidan(rapport);
@@ -563,9 +600,11 @@ export function byggToc() {
   };
 
   // ── Scrollspy ──
-  // Läsraden ligger TROSKEL px under fönstrets överkant. Aktivt avsnitt och aktiv indikator =
-  // sista rubriken (h2, h3) ovanför läsraden; aktiv nivå = sista nivåavdelningen i indikatorn
-  // ovanför läsraden, och ingen när läsaren har passerat den sista (indikatorns metodruta).
+  // Läsraden ligger TROSKEL px under fönstrets överkant. Aktivt avsnitt och aktiv underrubrik =
+  // sista rubriken (h2, h3) ovanför läsraden; aktiv rad i tredje nivån = den sista vars element
+  // (geo: nivåavdelningen, eller i Data och resultat indikatorns behållare) börjar ovanför
+  // läsraden, och ingen när läsaren har passerat den sista (efter nivåerna: indikatorns
+  // metodruta; efter indikatorerna: nästa avsnitt).
   // Ovanför första avsnittet (kapitlets inledning) är inget avsnitt aktivt.
   const TROSKEL = 120;
   const ovanfor = (el) => el.getBoundingClientRect().top - TROSKEL <= 0;
@@ -574,16 +613,16 @@ export function byggToc() {
   const trad = () => (sidnav ? [menyTrad, sidnav.trad] : [menyTrad]);
 
   // Ankaret för ledlinjen: den del av det aktiva avsnittet som läsraden står i (avsnittets
-  // inledning, en indikators början, en nivå, eller resten av indikatorn efter nivåerna) och
-  // hur långt läsraden har kommit genom den delen (f, 0–1).
+  // inledning, en underrubriks början, en rad i tredje nivån, eller resten efter den sista)
+  // och hur långt läsraden har kommit genom den delen (f, 0–1).
   const ankare = (si, sj) => {
     const d = data[si];
     const a = [{ typ: "start", top: d.sek.getBoundingClientRect().top }];
     d.subs.forEach((s, j) => {
       a.push({ typ: "ind", j, top: s.el.getBoundingClientRect().top });
-      if (j === sj && s.nivaer.length) {
-        s.nivaer.forEach((n, k) => a.push({ typ: "niv", j, k, top: n.el.getBoundingClientRect().top }));
-        a.push({ typ: "efter", j, top: s.nivaer[s.nivaer.length - 1].el.getBoundingClientRect().bottom });
+      if (j === sj && s.under.length) {
+        s.under.forEach((n, k) => a.push({ typ: "niv", j, k, top: n.geo.getBoundingClientRect().top }));
+        a.push({ typ: "efter", j, top: s.under[s.under.length - 1].geo.getBoundingClientRect().bottom });
       }
     });
     let k = 0;
@@ -616,10 +655,10 @@ export function byggToc() {
     const si = fore ? -1 : f.si;
     const sj = fore ? -1 : f.sub;
     const d = fore ? null : data[si];
-    const niv = sj >= 0 ? d.subs[sj].nivaer : [];
+    const niv = sj >= 0 ? d.subs[sj].under : [];
     let nj = -1;
-    niv.forEach((n, k) => { if (ovanfor(n.el)) nj = k; });
-    if (nj === niv.length - 1 && nj >= 0 && niv[nj].el.getBoundingClientRect().bottom - TROSKEL <= 0) nj = -1;
+    niv.forEach((n, k) => { if (ovanfor(n.geo)) nj = k; });
+    if (nj === niv.length - 1 && nj >= 0 && niv[nj].geo.getBoundingClientRect().bottom - TROSKEL <= 0) nj = -1;
 
     let fallerOm = false;
     trad().forEach((t) => { if (t.settAktiv(si, sj, nj)) fallerOm = true; });
@@ -636,6 +675,9 @@ export function byggToc() {
       else if (sidnav && !foljer) sidnav.visaAktiv();
     }
 
+    // Sista ledet är en nivå (kort namn, kortas aldrig) eller i Data och resultat en indikator
+    // (kan vara lång och kortas med ellips, .ar-ind)
+    nuNiva.classList.toggle("ar-ind", nj >= 0 && !!niv[nj].ind);
     visaPlats(fore ? "" : d.titel, sj >= 0 ? d.subs[sj].titel : "", nj >= 0 ? niv[nj].kort : "");
   };
 

@@ -244,20 +244,22 @@ export function kartKlasser(varden, { enhet = "procent", dec = null, minSteg = n
 // =============================================================================
 // Indikatorfil → värden för kartan
 // =============================================================================
-export function hlvKartvarden(data, niva = "regso") {
+// gt: grupptypen för kommunerna och länet, "Totalt" (16–84 år) eller "Totalt 16+"
+// (alla från 16 år, som inte testas och därför saknar utfall)
+export function hlvKartvarden(data, niva = "regso", gt = "Totalt") {
   const sk = lista(data.skattningar), te = lista(data.tester), om = lista(data.omraden);
   const ordning = lista(data.kommuner_ordning);
   const omNamn = new Map(om.map(o => [o.kod, o]));
   const motLan = (x) => ["kommun", "omrade", "snitt"].includes(x.t);
   const rader = niva === "regso" ? sk.filter(d => d.gt === "RegSO")
-    : sk.filter(d => d.gt === "Totalt" && d.g === "Totalt" && ordning.includes(d.geo));
+    : sk.filter(d => d.gt === gt && d.g === "Totalt" && ordning.includes(d.geo));
   const ar = d3.max(rader, d => d.ar);
   const testAr = d3.max(te.filter(x => x.niva === niva && motLan(x)), x => x.ar);
   const tester = new Map(te.filter(x => x.niva === niva && motLan(x) && x.ar === testAr).map(x => [x.g, x]));
   const varden = new Map();
   rader.filter(d => d.ar === ar).forEach(d => {
     const kod = niva === "regso" ? d.g : d.geo;
-    const t = tester.get(kod);
+    const t = gt === "Totalt" ? tester.get(kod) : null;
     varden.set(kod, {
       v: d.u ? null : d.v, l: d.u ? null : d.l, h: d.u ? null : d.h, n: d.u ? null : d.n, u: !!d.u, o: !!d.o,
       utfall: t ? t.u : null, d: t && t.d != null ? t.d : null,
@@ -265,7 +267,7 @@ export function hlvKartvarden(data, niva = "regso") {
       kommun: niva === "regso" ? (omNamn.get(kod) || {}).kommun : kod
     });
   });
-  const l = sk.find(d => d.ar === ar && d.geo === "Halland" && d.gt === "Totalt" && d.g === "Totalt");
+  const l = sk.find(d => d.ar === ar && d.geo === "Halland" && d.gt === gt && d.g === "Totalt");
   return { varden, ar, kommunOrdning: ordning, enhet: data.enhet,
     lan: l && !l.u ? { v: l.v, l: l.l, h: l.h, n: l.n, namn: "Halland" } : null };
 }
